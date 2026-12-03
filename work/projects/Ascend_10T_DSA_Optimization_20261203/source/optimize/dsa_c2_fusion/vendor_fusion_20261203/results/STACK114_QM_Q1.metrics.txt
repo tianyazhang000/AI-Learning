@@ -1,0 +1,4 @@
+arm=STACK114_QM_Q1
+acceptance n=64 median=5.140 max=7.620 p90=5.700
+floor n=106 min=39.27 p10=39.32
+tpot=34.0 tok/s=472.1893

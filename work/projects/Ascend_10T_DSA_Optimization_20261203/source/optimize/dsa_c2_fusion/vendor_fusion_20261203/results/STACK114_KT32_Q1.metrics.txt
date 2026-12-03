@@ -1,0 +1,4 @@
+arm=STACK114_KT32_Q1
+acceptance n=70 median=3.295 max=6.750 p90=5.700
+floor n=106 min=39.36 p10=39.55
+tpot=34.0 tok/s=468.1283

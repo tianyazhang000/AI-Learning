@@ -1,0 +1,111 @@
+{
+  "schema": "final_ops_version_v1",
+  "operator": "quant_mla_prolog",
+  "vendor_name": null,
+  "version": "cannbotdsl-34cc00f-mxfp8-c8-v1",
+  "created": "2026-11-19",
+  "status": "verified_reference",
+  "platform": {
+    "soc": "Ascend950DT_9582",
+    "soc_target": "ascend950",
+    "cann": "9.2.1",
+    "torch": "2.10.0+cpu",
+    "torch_npu": "2.10.0.post7",
+    "cannbot_dsl": "0.8.0 dev tree (/mnt/share/y00882530/pr-maintainer-20261114/dsl080)",
+    "device": 4
+  },
+  "source": {
+    "path": "source/quant_mla_prolog.py",
+    "license": "CANN Open Software License Agreement Version 2.0",
+    "repo": "https://gitcode.com/cann/cannbot-dsl.git",
+    "commit": "34cc00f3e40bf6d16419f445f6bb8a80b6670082",
+    "upstream_paths": {
+      "operator": "samples/quant_mla_prolog/quant_mla_prolog.py",
+      "readme": "samples/quant_mla_prolog/README.md",
+      "test_and_golden": "test/quant_mla_prolog/test_quant_mla_prolog.py"
+    },
+    "sha256": {
+      "quant_mla_prolog.py": "ab0876c2fc09b7cc2b0541063dc7bab16414b2046ea9030bc1fecce4020be1bc",
+      "README.md": "7559b082903a15ba39b3cbe2cc85ce39856388707c87d11530061da848b858f0",
+      "test_quant_mla_prolog.py": "3c064f03e189e19ddc853b4df6fcc0ecee9b44ed58c383ef1cffb4ae1e6962c5"
+    },
+    "changes": [
+      "none: upstream sample used verbatim; this entry records a verified reference implementation, not a modified operator"
+    ]
+  },
+  "artifact": {
+    "path": "artifact/KERNEL_IDENTITY",
+    "kind": "CANNBot-DSL AOT kernel compiled at first call",
+    "kernel": "QuantMlaPrologKernel",
+    "block_num": 32,
+    "mix_block_num": 64,
+    "first_call_compile_seconds": 8.67,
+    "binary_included": false,
+    "note": "the compiled kernel is produced by the matching CANNBot-DSL version at first call; source + DSL identity are the reproducible artifacts"
+  },
+  "configuration": {
+    "case": "GLM-10T DP0 trace MLA prolog (#-29..-19)",
+    "shape": {"T": 32, "dim": 6144, "q_lora": 2048, "kv_lora": 512,
+              "N": 64, "Dn": 256, "Dr": 0},
+    "input_quant": "MXFP8 E4M3FN + E8M0 descale",
+    "weights": "WQA/WQB/WKVA MXFP8 E4M3, NZ; WKB ND BF16",
+    "qkv_quant_mode": 1,
+    "qkv_quant_mode_meaning": "Q BF16; KV nope FP8 E4M3 per-token group128; KR BF16",
+    "w_qr_quant_mode": 1,
+    "w_qr_quant_mode_meaning": "MXFP8 input/weights; QR output quantized E4M3 + E8M0 descale",
+    "cache_mode": "PA_BSND",
+    "rope_mode": "NONE",
+    "cache_slot_bytes": 528,
+    "block_size": 128,
+    "return_qr": true
+  },
+  "performance": {
+    "protocol": "torch_npu.profiler Level1 + AiCMetrics.PipeUtilization; 5 profiled calls after warmup; kernel Duration(us); median",
+    "fused_kernel_us_64block": {"median": 31.862, "min": 31.283, "max": 32.179},
+    "fused_kernel_us_22820block": {"median": 32.332, "min": 32.096, "max": 32.814},
+    "same_device_baseline_us": 66.510,
+    "baseline_kind": "11-kernel decomposed chain reconstructed with vllm-ascend MXFP8 npu_quant_matmul + npu_transpose_batchmatmul on the same shapes/quant modes",
+    "same_session_speedup": [2.06, 2.11],
+    "trace_chain_us": 83.27,
+    "cross_environment_ratio": [2.57, 2.64],
+    "savings_us_per_layer_same_session": 34.2,
+    "savings_us_per_layer_trace_scaled": 42.8,
+    "forward_savings_ms_19_layers": [0.65, 0.82],
+    "end_to_end_pct_19_layers": [1.4, 1.8]
+  },
+  "precision": {
+    "reference": "upstream test_quant_mla_prolog.py CPU golden",
+    "comparator": "upstream compare_for_acceptance (gating metrics)",
+    "result": "PASS",
+    "checks": [
+      {"name": "Q", "method": "bf16", "passed": true},
+      {"name": "Q NoPE/KV", "method": "bf16", "passed": true},
+      {"name": "Q RoPE/KR", "method": "bf16", "passed": true},
+      {"name": "QR", "method": "fp8_method10", "passed": true},
+      {"name": "descale_qr E8M0", "method": "e8m0_int8_method1", "gating": true, "passed": true},
+      {"name": "Cache KV", "method": "fp8_method10", "passed": true},
+      {"name": "Cache KR", "method": "bf16", "passed": true},
+      {"name": "Cache descale", "method": "fp32_scale", "passed": true},
+      {"name": "Q acceptance", "gating": true, "passed": true},
+      {"name": "Cache acceptance", "gating": true, "passed": true}
+    ],
+    "evidence": "evidence/precision_profile_64block.json"
+  },
+  "independent_verification": {
+    "verdict": "NOT_RUN",
+    "note": "author ran the upstream CPU golden and official comparator at the trace shape; no separate fresh non-author verifier was run for this reference entry"
+  },
+  "provenance": {
+    "task_dir": "/mnt/share/dsa_ops/10t_inference/optimize/fusion_mla_prolog",
+    "notes": "report/dsa/mla_prolog_fusion_benchmark_20261119.md",
+    "source_snapshot": "source/SOURCE.md"
+  },
+  "caveats": [
+    "Reference implementation, not a vllm-ascend integration: the model-side weight organization, call-site replacement, graph/stream adaptation and full GLM-5.3 precision regression are not done.",
+    "Performance baseline is a same-device reconstruction (vllm-ascend MXFP8 quant matmul + torch_npu transpose batchmatmul), not the traced binary's exact kernels; the same-session ratio is the valid claim.",
+    "Weights/inputs are the upstream test harness's random tensors at the trace shape; not the model checkpoint. Precision is against the operator's CPU golden, not the model output.",
+    "The fused operator returns quantized QR (E4M3 + E8M0), while the trace's Indexer q projection consumes BF16 q_c; the Indexer side needs a quantized path (indexer_prologue_qw) or the BF16-weight variant.",
+    "The released cannbot_dsl-0.8.2 wheel lacks cannbotdsl.tensor.reinterpret; the sample needs the 0.8.0 dev source tree or a newer compatible DSL.",
+    "The 22820-block cache run was timed only; precision PASS is from the 64-block run (the block count changes scatter addresses, not the computed Q/QR)."
+  ]
+}

@@ -1,0 +1,4 @@
+arm=STACK180_QA6_Q1
+acceptance n=63 median=4.340 max=6.890 p90=5.700
+floor n=106 min=39.39 p10=39.58
+tpot=33.5 tok/s=476.7885

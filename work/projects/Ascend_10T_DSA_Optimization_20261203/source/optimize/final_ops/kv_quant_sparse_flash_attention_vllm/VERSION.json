@@ -1,0 +1,94 @@
+{
+  "schema": "final_ops_version_v1",
+  "operator": "KvQuantSparseFlashAttentionVllm",
+  "vendor_name": "custom_transformer",
+  "version": "fp8-quadmerge-v1",
+  "created": "2026-11-26",
+  "status": "op_level_verified_e2e_not_run_independent_not_run",
+  "cases_identity": {
+    "case": "/mnt/share/t00893162/10t_inference/ops/cases/kv_quant_sparse_flash_attention_vllm_4req/dp0_call0.pt",
+    "trace_us_median": 83.705,
+    "call": "Q [32,64,512] BF16; key/value [22890,128,1,528] FP8_E4M3FN; indices [32,1,2051] INT32; block_table [4,2100] INT32; seq_q/seq_kv [4]; block_num 32, mix_block_num 64",
+    "real_topk_structure": "PoolKeyIndexer topk = 512 pools x 4 consecutive tokens; 99.85% of valid topk rows form contiguous physical runs of exactly 4 (only 7 tail runs of 1-3)"
+  },
+  "platform": {
+    "soc": "Ascend950DT",
+    "cann": "9.2.1",
+    "torch_npu": "2.10.0.post7",
+    "driver": "25.1.rc3.1",
+    "where": "old-cluster node .192, dsa_ops:e2e container, device 0"
+  },
+  "source": {
+    "path": "source/kv_quant_sparse_flash_attention_vllm",
+    "base": "vllm-ascend csrc/attention/kv_quant_sparse_flash_attention_vllm + fp8_precompute_pairmerge_v1",
+    "changes_diff": "source/CHANGES.diff",
+    "changes": [
+      "new CopyInKvSparse4: one DataCopyPad(blockCount=4, srcStride=0) when all four precomputed physical addresses are contiguous and monotonic",
+      "ProcessSparseKv looks ahead one pair in the IS_VEC_S2PHYADDR branch; non-adjacent runs fall back to the pair path",
+      "no op_host / tiling change (tiling keys unchanged)"
+    ],
+    "journal_source_header_sha256": "994e0284ef4952a8187a2eef4e6c53322a416bbce176ab9f1041609f4c3814f1"
+  },
+  "artifact": {
+    "path": "artifact/ascend950/kv_quant_sparse_flash_attention_vllm",
+    "primary_kernel": "KvQuantSparseFlashAttentionVllm_864730273c710e2b0c30576585c0e682.o",
+    "primary_kernel_sha256": "e02f712d8b21d7fae9708b8dd65c66ff124d6607a817d8247f11ed6da973f9bd",
+    "variants": 6,
+    "tiling_sha256": "0bb1c87e5bc27f4744d1289e7c0481b1a4aff7706662822e3c35fbe422fb9351",
+    "tiling_note": "identical to fp8-precompute / pair-merge; only the kernel content changed",
+    "vendor": "vendor/custom_transformer",
+    "build_command": "VLLM_ASCEND_CSRC_ROOT=<vllm-ascend>/csrc bash build.sh --pkg --ops=kv_quant_sparse_flash_attention_vllm --soc=ascend950 -j16",
+    "kernel_tiling_file": "vendor/custom_transformer/op_impl/ai_core/tbe/op_tiling/liboptiling.so"
+  },
+  "performance": {
+    "protocol": "paired cold-cache replay, same dump/device/session, 40 KV copies, 5 profiled calls, Level1 kernel Duration median",
+    "reference_us": 83.151,
+    "pairmerge_us": 68.57,
+    "quadmerge_us": 60.754,
+    "quad_vs_reference": 1.369,
+    "quad_vs_pairmerge": 1.114,
+    "quad_min_us": 59.745,
+    "quad_max_us": 65.666,
+    "pipe_median": {
+      "aiv_scalar_ratio": 0.813,
+      "aiv_mte2_ratio": 0.61,
+      "aiv_vec_ratio": 0.456,
+      "aic_mac_ratio": 0.372,
+      "cube_utilization_pct": 95.523
+    },
+    "reference_pipe_median": {
+      "aiv_scalar_ratio": 0.908,
+      "aiv_mte2_ratio": 0.735,
+      "aiv_vec_ratio": 0.344,
+      "aic_mac_ratio": 0.276
+    },
+    "device_event_median_us": 121.066,
+    "device_event_note": "host/launch-noisy; not used as the primary metric"
+  },
+  "precision": {
+    "criterion": "torch.equal on the real-dump output [32,64,512] BF16 vs the reference kernel",
+    "result": "bit-exact (0 / 1,048,576 elements differ)",
+    "evidence": "evidence/precision/out_ref.pt, evidence/precision/out_quad.pt"
+  },
+  "verification": {
+    "author_checks": "PASS (paired replay, real-dump precision, pipe profile, full KQSFAV test file with the quad vendor prepended)",
+    "kernel_tests": "44 passed / 34 skipped / 0 failed",
+    "independent_verification": "NOT_RUN",
+    "full_model_e2e": "NOT_RUN (2026-11-24 R1->quad->R2 attempt aborted before R1: venv missing orjson)",
+    "full_regression": "NOT_RUN"
+  },
+  "integration": {
+    "single_op_vendor": "vendor/custom_transformer",
+    "full_27op_dropin": "/mnt/share/t00893162/10t_inference/network/stack/pure_ops/kqsfa_quadmerge_full/vendors/custom_transformer",
+    "merge_note": "copy this artifact's kv_quant_sparse_flash_attention_vllm kernel dir (*.o + *.json) into the full vendor; the two builds' metadata differ only in the kernel sha256",
+    "single_op_installer_source": "/mnt/share/t00893162/10t_inference/network/stack/pure_ops/kqsfa_quadmerge/extract"
+  },
+  "provenance": {
+    "task_dir": "/mnt/share/t00893162/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm",
+    "trial": "trial/fp8_precompute_pairmerge_v2",
+    "journal": "/mnt/share/t00893162/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/kernels_update.md (2026-11-24 lifecycle 3)",
+    "results": "results/realcase/replay_quadmerge_20261124/, results/realcase/quad_precision/",
+    "previous_retained": "pair-merge v1 (kernel 39139077...), 1.223x cold; vendor network/stack/pure_ops/kqsfa_pairmerge",
+    "withdrawn": "fp8-fullchunk-fastpath-v1 archived at ../../kv_quant_sparse_flash_attention_vllm/final_ops_archive_fp8fullchunk/ after the full-model E2E regression"
+  }
+}

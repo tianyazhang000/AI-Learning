@@ -1,0 +1,178 @@
+--- /tmp/indexer_kpool.py.bak_c1_224019	2026-12-01 22:40:19.413444864 +0800
++++ /mnt/share/t00893162/10t_inference/network/framework/vllm-ascend/vllm_ascend/attention/indexer_kpool.py	2026-12-01 23:18:07.276797210 +0800
+@@ -25,6 +25,7 @@
+     get_tp_group,
+ )
+ from vllm.forward_context import get_forward_context
++from vllm.logger import init_logger
+ from vllm.v1.attention.backend import (
+     AttentionBackend,
+     AttentionCGSupport,
+@@ -44,6 +45,8 @@
+ from vllm_ascend.device.hardware_profile import AttentionBackendFamily, HardwareCapability, get_current_hardware_profile
+ from vllm_ascend.ops.case_dump import CASE_DUMP_ENABLED, maybe_dump_case
+ 
++logger = init_logger(__name__)
++
+ GLM5_NEXT_SFA_KERNEL_BLOCK_SIZE = 128
+ 
+ # Below this many query rows per rank, keep every rank scoring the whole
+@@ -964,6 +967,55 @@
+         self._head_weight_f32 = self.wk_weights_proj.weight[self.head_dim :].detach().float().contiguous()
+         self._norm_weight_f32 = self.k_norm.weight.detach().float() if self.k_norm.weight is not None else None
+         self._norm_bias_f32 = self.k_norm.bias.detach().float() if self.k_norm.bias is not None else None
++        self._init_idxpro_fused()
++
++    def _init_idxpro_fused(self) -> None:
++        """Prepare the C1 fused indexer-query prologue (decode graph only)."""
++        self._idxpro = None
++        if os.environ.get("DSA_IDXPRO_FUSED") != "1":
++            return
++        try:
++            import indexer_prologue_qw_e4 as idxpro
++
++            dev = self._head_weight_f32.device
++            w = self.wq_b.weight.detach().contiguous()
++            w_fp8, w_scale = torch_npu.npu_dynamic_mx_quant(w, dst_type=torch.float8_e4m3fn)
++            ws = w_scale.reshape(w.shape[0], -1)
++            if ws.shape[1] % 2:
++                ws = torch.nn.functional.pad(ws, (0, 1), value=0)
++            self._idxpro_wqb_nz = torch_npu.npu_format_cast(w_fp8, 29)
++            self._idxpro_wqb_dsc = ws.reshape(w.shape[0], -1, 2).contiguous()
++            head_bf16 = self._head_weight_f32.to(torch.bfloat16).contiguous()
++            self._idxpro_head_nz = torch_npu.npu_format_cast(head_bf16, 29)
++            self._idxpro_sin = torch.zeros(64, 64, dtype=torch.float32, device=dev)
++            self._idxpro_cos = torch.ones(64, 64, dtype=torch.float32, device=dev)
++            q_lora = w.shape[1]
++            hidden = self._head_weight_f32.shape[1]
++            for t in (16, 32, 48, 64):
++                qr0 = torch.zeros(t, q_lora, dtype=torch.uint8, device=dev).view(torch.float8_e4m3fn)
++                s0 = torch.full((t, q_lora // 64, 2), 127, dtype=torch.uint8, device=dev)
++                x0 = torch.zeros(t, hidden, dtype=torch.bfloat16, device=dev)
++                idxpro.indexer_prologue_qw(
++                    x0,
++                    qr0,
++                    self._idxpro_wqb_nz,
++                    self._idxpro_head_nz,
++                    s0,
++                    self._idxpro_wqb_dsc,
++                    self._idxpro_sin[:t],
++                    self._idxpro_cos[:t],
++                    softmax_scale=1.0,
++                )
++            torch.npu.synchronize()
++            self._idxpro = idxpro
++            logger.info(
++                "DSA_IDXPRO_FUSED prepared: wq_b=%s head=%s",
++                tuple(w.shape),
++                tuple(self._idxpro_head_nz.shape),
++            )
++        except Exception as exc:  # pragma: no cover - device guard
++            self._idxpro = None
++            logger.warning("DSA_IDXPRO_FUSED init failed; native path stays: %r", exc)
+ 
+     @staticmethod
+     def _bound_caches(layer: Any) -> tuple[torch.Tensor, ...]:
+@@ -1008,6 +1060,7 @@
+         assert self._key_weight is not None
+         q_values = None
+         weights = None
++        q_descale = None
+         if compute_topk:
+             # Under TP row sharding only the rank's slice of the query
+             # projections is scored; the cache writes below still consume the
+@@ -1035,6 +1088,25 @@
+                     if _graph_out is not None:
+                         q_values, weights = _graph_out
+                         graph_done = True
++                if not graph_done and self._idxpro is not None and (
++                    row_start == 0
++                    and row_stop == num_tokens
++                    and 1 <= num_tokens <= 64
++                    and torch.npu.is_current_stream_capturing()
++                ):
++                    q_fused, q_descale, weights = self._idxpro.indexer_prologue_qw(
++                        hidden,
++                        q_t[:num_tokens],
++                        self._idxpro_wqb_nz,
++                        self._idxpro_head_nz,
++                        q_scale.reshape(q_t.shape[0], -1, 2)[:num_tokens],
++                        self._idxpro_wqb_dsc,
++                        self._idxpro_sin[:num_tokens],
++                        self._idxpro_cos[:num_tokens],
++                        softmax_scale=self.softmax_scale * self.n_head**-0.5,
++                    )
++                    q_values = q_fused.view(torch.float8_e4m3fn)
++                    graph_done = True
+                 if not graph_done:
+                     _qp_t0 = _time.perf_counter()
+                     q_li = torch_npu.npu_quant_matmul(
+@@ -1100,6 +1172,7 @@
+             tail_metadata,
+             compute_topk=compute_topk,
+             indexer_scale_cache=scale_caches[0] if scale_caches else None,
++            query_descale=q_descale,
+         )
+ 
+     def _init_cann_ops(self) -> None:
+@@ -1120,10 +1193,35 @@
+                 "the matching CANN ops-transformer operator package and Triton cache/index adapters."
+             ) from exc
+ 
+-    def _pool_key_indexer_fp8(self, query: torch.Tensor, *args, k_descale: torch.Tensor, **kwargs):
+-        query, q_descale = torch_npu.npu_dynamic_quant(query, dst_type=torch.float8_e4m3fn)
+-        # Zero rows, including the sentinel, use a unit descale.
+-        q_descale.masked_fill_(q_descale == 0, 1.0)
++    def _pool_key_indexer_fp8(
++        self,
++        query: torch.Tensor,
++        *args,
++        k_descale: torch.Tensor,
++        q_descale: torch.Tensor | None = None,
++        **kwargs,
++    ):
++        if q_descale is None:
++            query, q_descale = torch_npu.npu_dynamic_quant(query, dst_type=torch.float8_e4m3fn)
++            # Zero rows, including the sentinel, use a unit descale.
++            q_descale.masked_fill_(q_descale == 0, 1.0)
++        elif q_descale.shape[0] < query.shape[0]:
++            # The fused prologue quantizes its own T rows; the nonempty adapter
++            # appended the sentinel row to the query only. CANN requires the
++            # descale to carry the same T1, and the zero sentinel row uses a
++            # unit scale, exactly like the masked zero rows above.
++            missing = query.shape[0] - q_descale.shape[0]
++            q_descale = torch.cat(
++                (
++                    q_descale,
++                    torch.ones(
++                        (missing,) + tuple(q_descale.shape[1:]),
++                        dtype=q_descale.dtype,
++                        device=q_descale.device,
++                    ),
++                ),
++                dim=0,
++            )
+         out = self._cann_pool_key_indexer(
+             query, *args, q_descale=q_descale, k_descale=k_descale, quant_mode=0, **kwargs
+         )
+@@ -1161,6 +1259,7 @@
+         *,
+         compute_topk: bool,
+         indexer_scale_cache: torch.Tensor | None = None,
++        query_descale: torch.Tensor | None = None,
+     ) -> torch.Tensor | None:
+         cache_metadata = indexer_metadata.write_metadata or indexer_metadata
+         num_tokens = q_values.shape[0] if q_values is not None else indexer_metadata.positions.shape[0]
+@@ -1318,7 +1417,11 @@
+         if quantized:
+             assert indexer_scale_cache is not None
+             query = q_values
+-            indexer_op = partial(self._pool_key_indexer_fp8, k_descale=indexer_scale_cache[..., 0])
++            indexer_op = partial(
++                self._pool_key_indexer_fp8,
++                k_descale=indexer_scale_cache[..., 0],
++                q_descale=query_descale,
++            )
+         else:
+             query = q_values.to(indexer_cache.dtype)
+             indexer_op = self._cann_pool_key_indexer

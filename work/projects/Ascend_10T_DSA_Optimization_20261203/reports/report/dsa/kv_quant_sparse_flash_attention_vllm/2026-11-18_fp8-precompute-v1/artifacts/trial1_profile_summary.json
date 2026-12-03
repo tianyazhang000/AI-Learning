@@ -1,0 +1,84 @@
+{
+  "block_num": "32",
+  "case": "profile_shape_v1",
+  "input_dtypes": "DT_BF16;DT_FLOAT8_E4M3FN;DT_FLOAT8_E4M3FN;INT32;DT_UNDEFINED;DT_UNDEFINED;INT32;INT32;INT32",
+  "input_shapes": "\"32,64,512;22820,128,1,528;22820,128,1,528;32,1,2051;;;4,2100;4;4\"",
+  "kernel_details_csvs": [
+    "results/fp8_precompute_v1_profile/localhost.localdomain_7588_20261118190820975_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv"
+  ],
+  "kv_dtype": "fp8",
+  "mix_block_num": "64",
+  "rows": 5,
+  "stats": {
+    "Duration(us)": {
+      "max": 60.374,
+      "mean": 59.7266,
+      "median": 59.885,
+      "min": 59.133,
+      "n": 5
+    },
+    "aic_fixpipe_ratio": {
+      "max": 0.178,
+      "mean": 0.17559999999999998,
+      "median": 0.175,
+      "min": 0.173,
+      "n": 5
+    },
+    "aic_mac_ratio": {
+      "max": 0.388,
+      "mean": 0.3854,
+      "median": 0.386,
+      "min": 0.379,
+      "n": 5
+    },
+    "aic_mte1_ratio": {
+      "max": 0.283,
+      "mean": 0.2808,
+      "median": 0.281,
+      "min": 0.276,
+      "n": 5
+    },
+    "aic_mte2_ratio": {
+      "max": 0.015,
+      "mean": 0.0142,
+      "median": 0.014,
+      "min": 0.014,
+      "n": 5
+    },
+    "aiv_mte2_ratio": {
+      "max": 0.639,
+      "mean": 0.635,
+      "median": 0.637,
+      "min": 0.629,
+      "n": 5
+    },
+    "aiv_mte3_ratio": {
+      "max": 0.185,
+      "mean": 0.1834,
+      "median": 0.184,
+      "min": 0.181,
+      "n": 5
+    },
+    "aiv_scalar_ratio": {
+      "max": 0.81,
+      "mean": 0.8012,
+      "median": 0.799,
+      "min": 0.79,
+      "n": 5
+    },
+    "aiv_vec_ratio": {
+      "max": 0.475,
+      "mean": 0.4714,
+      "median": 0.472,
+      "min": 0.464,
+      "n": 5
+    },
+    "cube_utilization(%)": {
+      "max": 95.988,
+      "mean": 94.676,
+      "median": 94.925,
+      "min": 93.493,
+      "n": 5
+    }
+  }
+}

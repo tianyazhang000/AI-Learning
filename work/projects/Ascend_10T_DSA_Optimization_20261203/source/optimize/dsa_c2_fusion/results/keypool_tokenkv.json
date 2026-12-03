@@ -1,0 +1,32 @@
+{
+  "device_event_us": {
+    "median": 49.71799999475479,
+    "min": 26.234999299049377,
+    "p10": 47.843001782894135
+  },
+  "g_vs_linear": {
+    "equal": true,
+    "max_abs": 0.0,
+    "mean_abs": 0.0
+  },
+  "k_vs_linear": {
+    "equal": false,
+    "max_abs": 0.00390625,
+    "mean_abs": 9.5367431640625e-07
+  },
+  "pooled_key_shape": [
+    12,
+    128
+  ],
+  "pooled_vs_baseline": {
+    "equal": true,
+    "max_abs": 0.0,
+    "mean_abs": 0.0
+  },
+  "schema": "cann_ops_transformer::key_pool(Tensor hidden_states, Tensor wk, Tensor gate_weight, Tensor ape, Tensor(a!) state_cache, Tensor cache_block_table, Tensor start_pos, *, Tensor? norm_weight=None, Tensor? norm_bias=None, Tensor? cos=None, Tensor? sin=None, Tensor? cu_seqlens=None, Tensor? seqused=None, int cmp_ratio=4, float norm_eps=9.9999999999999995e-07, int rotary_mode=1) -> (Tensor, Tensor)",
+  "state_unchanged": true,
+  "token_kv_shape": [
+    32,
+    256
+  ]
+}

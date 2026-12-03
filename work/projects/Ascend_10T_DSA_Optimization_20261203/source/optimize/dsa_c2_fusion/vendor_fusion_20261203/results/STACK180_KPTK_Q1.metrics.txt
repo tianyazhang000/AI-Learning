@@ -1,0 +1,4 @@
+arm=STACK180_KPTK_Q1
+acceptance n=64 median=5.060 max=7.490 p90=5.720
+floor n=107 min=39.34 p10=39.40
+tpot=33.3 tok/s=475.992

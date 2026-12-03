@@ -1,0 +1,293 @@
+{
+  "baseline_artifact_sha256": "69eea9a6925dd87d8434107c678959bd8f54e28237a827358eb032779ec73401",
+  "case": "profile_shape_v1",
+  "comparison": {
+    "event_minus_kernel_us": 25.92600009679795,
+    "historical_kernel_median_us": 83.705,
+    "kernel_delta_pct": 1.4993130637357333,
+    "local_event_median_us": 110.88600009679794,
+    "local_kernel_median_us": 84.96
+  },
+  "historical_trace": {
+    "block_num": 32,
+    "calls": 1121,
+    "duration_us": {
+      "max": 88.589,
+      "mean": 83.81232024977699,
+      "median": 83.705,
+      "min": 80.885
+    },
+    "duration_us_n": 1121,
+    "input_dtypes": "DT_BF16;DT_FLOAT8_E4M3FN;DT_FLOAT8_E4M3FN;INT32;DT_UNDEFINED;DT_UNDEFINED;INT32;INT32;INT32",
+    "input_shapes": "32,64,512;22820,128,1,528;22820,128,1,528;32,1,2051;;;4,2100;4;4",
+    "mix_block_num": 64,
+    "output_dtypes": "DT_BF16;FLOAT;FLOAT",
+    "output_shapes": "32,64,512;;",
+    "pipe_metrics": {
+      "aic_mac_ratio": {
+        "max": 0.289,
+        "mean": 0.27814719000892063,
+        "median": 0.278,
+        "min": 0.26,
+        "n": 1121
+      },
+      "aic_mte2_ratio": {
+        "max": 0.007,
+        "mean": 0.006190008920606602,
+        "median": 0.006,
+        "min": 0.006,
+        "n": 1121
+      },
+      "aiv_mte2_ratio": {
+        "max": 0.812,
+        "mean": 0.7746833184656556,
+        "median": 0.784,
+        "min": 0.698,
+        "n": 1121
+      },
+      "aiv_scalar_ratio": {
+        "max": 0.881,
+        "mean": 0.8417136485280999,
+        "median": 0.839,
+        "min": 0.79,
+        "n": 1121
+      },
+      "aiv_vec_ratio": {
+        "max": 0.36,
+        "mean": 0.3451632471008029,
+        "median": 0.344,
+        "min": 0.324,
+        "n": 1121
+      },
+      "cube_utilization_pct": {
+        "max": 97.178,
+        "mean": 91.54984388938448,
+        "median": 91.529,
+        "min": 84.83,
+        "n": 1121
+      }
+    },
+    "rank": "dp0_pp0_tp0_dcp0_ep0_rank0_262990_20261114171306022"
+  },
+  "local_device_event": {
+    "case": "profile_shape_v1",
+    "device": "npu:0",
+    "device_name": "Ascend950DT_9582",
+    "env": {
+      "ASCEND_HOME_PATH": "/usr/local/Ascend/cann-9.2.1",
+      "ASCEND_RT_VISIBLE_DEVICES": "6"
+    },
+    "kv_len": 262144,
+    "repeats": 50,
+    "samples_us": [
+      93.04700046777725,
+      133.2779973745346,
+      117.17300117015839,
+      114.91400003433228,
+      113.4909987449646,
+      113.73300105333328,
+      109.81500148773193,
+      112.80199885368347,
+      110.76100170612335,
+      110.5239987373352,
+      111.53600364923477,
+      118.01499873399734,
+      113.84300142526627,
+      110.66100001335144,
+      108.54499787092209,
+      111.01099848747253,
+      110.74800044298172,
+      108.71600359678268,
+      110.07999628782272,
+      109.27499830722809,
+      109.0800017118454,
+      109.60199683904648,
+      109.87400263547897,
+      116.83300137519836,
+      109.654001891613,
+      112.3730018734932,
+      111.77600175142288,
+      109.50499773025513,
+      111.08200252056122,
+      110.06499826908112,
+      128.11699509620667,
+      115.66899716854095,
+      109.08199846744537,
+      110.56700348854065,
+      114.29499834775925,
+      111.20499670505524,
+      110.69300025701523,
+      113.30799758434296,
+      111.47700250148773,
+      112.73600161075592,
+      109.49800163507462,
+      109.6860021352768,
+      111.53300106525421,
+      108.43099653720856,
+      111.03100329637527,
+      109.56499725580215,
+      108.2570031285286,
+      110.51099747419357,
+      114.89599943161011,
+      117.90899932384491
+    ],
+    "seed": 20261118,
+    "stats_us": {
+      "max": 133.2779973745346,
+      "mean": 112.00555995106697,
+      "median": 110.88600009679794,
+      "min": 93.04700046777725,
+      "p10": 108.71600359678268,
+      "p90": 117.17300117015839
+    },
+    "sync_mode": "sync_after_each",
+    "timing_domain": "device_event",
+    "topk": 2051,
+    "torch_npu_version": "2.10.0.post7",
+    "torch_version": "2.10.0+cpu",
+    "warmup": 10
+  },
+  "local_kernel_profile": {
+    "block_num": "32",
+    "case": "profile_shape_v1",
+    "input_dtypes": "DT_BF16;DT_FLOAT8_E4M3FN;DT_FLOAT8_E4M3FN;INT32;DT_UNDEFINED;DT_UNDEFINED;INT32;INT32;INT32",
+    "input_shapes": "\"32,64,512;22820,128,1,528;22820,128,1,528;32,1,2051;;;4,2100;4;4\"",
+    "kernel_details_csvs": [
+      "results/profile_baseline/localhost.localdomain_4673_20261118190127764_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv"
+    ],
+    "mix_block_num": "64",
+    "rows": 5,
+    "stats": {
+      "Duration(us)": {
+        "max": 86.77,
+        "mean": 85.1112,
+        "median": 84.96,
+        "min": 84.263,
+        "n": 5
+      },
+      "aic_fixpipe_ratio": {
+        "max": 0.114,
+        "mean": 0.1126,
+        "median": 0.112,
+        "min": 0.112,
+        "n": 5
+      },
+      "aic_mac_ratio": {
+        "max": 0.268,
+        "mean": 0.265,
+        "median": 0.264,
+        "min": 0.264,
+        "n": 5
+      },
+      "aic_mte1_ratio": {
+        "max": 0.195,
+        "mean": 0.1932,
+        "median": 0.193,
+        "min": 0.192,
+        "n": 5
+      },
+      "aic_mte2_ratio": {
+        "max": 0.01,
+        "mean": 0.01,
+        "median": 0.01,
+        "min": 0.01,
+        "n": 5
+      },
+      "aiv_mte2_ratio": {
+        "max": 0.656,
+        "mean": 0.6502,
+        "median": 0.651,
+        "min": 0.646,
+        "n": 5
+      },
+      "aiv_mte3_ratio": {
+        "max": 0.119,
+        "mean": 0.118,
+        "median": 0.118,
+        "min": 0.117,
+        "n": 5
+      },
+      "aiv_scalar_ratio": {
+        "max": 0.919,
+        "mean": 0.9166000000000001,
+        "median": 0.916,
+        "min": 0.915,
+        "n": 5
+      },
+      "aiv_vec_ratio": {
+        "max": 0.333,
+        "mean": 0.3296,
+        "median": 0.329,
+        "min": 0.328,
+        "n": 5
+      },
+      "cube_utilization(%)": {
+        "max": 96.045,
+        "mean": 94.9038,
+        "median": 95.324,
+        "min": 92.898,
+        "n": 5
+      }
+    }
+  },
+  "local_precision": {
+    "candidate": {
+      "dtype": "torch.bfloat16",
+      "sha256_file": "results/profile_candidate.pt",
+      "shape": [
+        32,
+        64,
+        512
+      ]
+    },
+    "case": "profile_shape_v1",
+    "device_name": "Ascend950DT_9582",
+    "env": {
+      "ASCEND_HOME_PATH": "/usr/local/Ascend/cann-9.2.1",
+      "ASCEND_RT_VISIBLE_DEVICES": "6"
+    },
+    "errors": {
+      "max_abs": 2.3000407963991165e-05,
+      "max_rel_on_50pct_peak": 0.006146633066236973,
+      "max_sig_rel": 0.004665076097324256,
+      "mean_abs": 2.434029966025264e-06,
+      "mean_ref_abs": 0.0009168209508061409,
+      "mean_sig_rel": 0.002654858578313545,
+      "peak": 0.00493033928796649
+    },
+    "kv_len": 262144,
+    "primary_criterion": {
+      "atol": 0.001,
+      "rtol": 0.01
+    },
+    "primary_message": "PASS",
+    "primary_pass": true,
+    "reference": {
+      "dtype": "torch.float32",
+      "sha256_file": "results/profile_reference.pt",
+      "shape": [
+        32,
+        64,
+        512
+      ]
+    },
+    "secondary_bf16_random_criterion": {
+      "atol": 0.06,
+      "pass": true,
+      "rtol": 0.0078125
+    },
+    "seed": 20261118,
+    "status": "PASS",
+    "topk": 2051,
+    "torch_npu_version": "2.10.0.post7",
+    "torch_version": "2.10.0+cpu"
+  },
+  "run_id": "run1",
+  "source_tree_sha256": "2260f3f373650a4d05629453e5ab7a7f2b50aafa553035b7fb0bdb8d961a16fe",
+  "task_id": "kqsfa_a5_20261118",
+  "timing_protocol_decision": {
+    "primary": "profiler kernel Duration(us), Level1 + AiCMetrics.PipeUtilization, 5 profiled calls after 3 warmups, median; same config for reference and candidate legs",
+    "rationale": "The historical trace and op_summary are kernel-duration based; device_event includes ~26 us host/launch overhead that is not the kernel optimization target. Both were collected at baseline; the primary is frozen now for all candidate legs. They are never mixed into one ratio.",
+    "secondary": "device_event, warmup 10, repeats 50, median, same device 6"
+  }
+}

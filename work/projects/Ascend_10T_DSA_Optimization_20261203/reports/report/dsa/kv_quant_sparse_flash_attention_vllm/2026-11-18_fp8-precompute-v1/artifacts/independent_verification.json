@@ -1,0 +1,221 @@
+{
+  "verifier": {
+    "role": "independent non-author verifier (saved-output precision replay)",
+    "task_id": "kqsfa_a5_20261118",
+    "run_id": "run1",
+    "parent_session": "d54d000e-8153-4496-8827-6274ffc75e09",
+    "native_session_id_used_for_logging": "d54d000e-8153-4496-8827-6274ffc75e09",
+    "native_session_id_gap": "UNKNOWN distinct verifier-native ID: CLAUDE_CODE_SESSION_ID in this verifier environment equals the parent session ID recorded in TASK.md. Launch evidence in events.jsonl is a verifier-launch event at 2026-11-18T11:10:30.004288+00:00 (agent independent-verifier, candidate fp8-precompute-v1); no separate child session ID is exposed.",
+    "comparison_environment": "CPU only; torch 2.10.0+cpu; torch.cuda.is_available()=false; no NPU/device opened; Linux aarch64; script /tmp/a5ops-verifier-kqsfa/verify_compare.py run with python3 -I -B",
+    "device_run": false
+  },
+  "task_binding": {
+    "task_dir": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm",
+    "log_binding": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/.a5ops-log.json",
+    "events": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/events.jsonl",
+    "journal": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/kernels_update.md"
+  },
+  "files_read": [
+    {"path": "/tmp/a5ops-kqsfa-intake-1ozMUu.txt", "sha256": "aca3bfa529efd3e6288206280831336bd518c06facddfd6956967e9f04b5b765", "role": "intake original"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/intake/owner-intake-20261118.txt", "sha256": "aca3bfa529efd3e6288206280831336bd518c06facddfd6956967e9f04b5b765", "role": "durable intake copy, byte-identical"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/TASK.md", "sha256": "6f139a81a22580b410370124ee0a9015356976e414fc269b010a700ca7fcb0a4", "role": "filled TASK"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/cases/CASE_MANIFEST.json", "sha256": "3e7ef4d167e8c1e3b336d26790d9fec1cf2cb8fafa795b567f909131228865cd", "role": "case manifest"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/cases/extracted/kernel_details.csv", "sha256": "c74d11adfc1dd46432527062e3898d0fdb9138796d6df34f5ade23bf2e492b39", "role": "DP0 profiler kernel table, parsed"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/cases/extracted/op_statistic.csv", "sha256": "606760b6a12321025910d2043a00a0fc21f53cbbc8e5bb0b40001b534821f88d", "role": "DP0 profiler op statistics (hash only)"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/cases/original/ep16_poolkeyindex_dp0-3.rar", "sha256": "ea7ac470cd3536e3c490c2e81ae5d2f0d28e42743b899ef367dce79b6609f44f", "role": "original trace archive (hash matches RAR_SHA256SUMS; contents not extracted)"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/cases/original/ep16_poolkeyindex_dp4-7.rar", "sha256": "9e5fe4e6c6f59c9ffa994189748f8661ceebc540c287ac008a84b21666b744be", "role": "original trace archive (hash matches RAR_SHA256SUMS; contents not extracted)"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/cases/original/ep16_poolkeyindex_dp8-11.rar", "sha256": "1701a8d6002db011723c310749db02a69131c65e50ab14c3e05ee50ed9b9c684", "role": "original trace archive (hash matches RAR_SHA256SUMS; contents not extracted)"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/cases/original/ep16_poolkeyindex_dp12-15.rar", "sha256": "0bfab7a7f576561196b4124142aacca5752652270a551f30f023cd68e377a9a8", "role": "original trace archive (hash matches RAR_SHA256SUMS; contents not extracted)"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/cases/reference_tests/test_kv_quant_sparse_flash_attention_vllm.py", "sha256": "59da84658012f6e7fe1390ba937d172954224a9a05a9bc40d8e156f5970495dd", "role": "existing KQSFAV test file; reference and tolerance lineage"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/harness/case_kqsfa.py", "sha256": "08d91f10b5dea38f07c17ebe0b7f166bb541e9c2a22341ac5f87214f703fac15", "role": "frozen case generator and actual cpu_reference"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/harness/baseline_precision.py", "sha256": "3d25098728d93dea90c90a5ca9e54a31607ba3c67c5525a06f1dcd70d8414f4b", "role": "author precision script"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/harness/profile_kqsfa.py", "sha256": "28cb4d4f0d5d06522511c7de5f29006590b2701161a842c6795c5f37e3fd560f", "role": "author profiling script"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/results/fp8_precompute_v1_precision/profile_candidate.pt", "sha256": "7241f2a79f1c3beac1de7d8aebb812bc7e3245b2ac883510b3e71769d9a56bf7", "role": "PRIMARY candidate output", "bytes": 2098799},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/results/fp8_precompute_v1_precision/profile_reference.pt", "sha256": "f38e1eff8fcbbf295f81f1a11b2c5e4ea5d63ac1a12e2d7d548e24d78109689d", "role": "PRIMARY CPU float32 reference", "bytes": 4195951},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/results/profile_candidate.pt", "sha256": "7241f2a79f1c3beac1de7d8aebb812bc7e3245b2ac883510b3e71769d9a56bf7", "role": "baseline candidate pair (byte-identical to trial candidate)", "bytes": 2098799},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/results/profile_reference.pt", "sha256": "f38e1eff8fcbbf295f81f1a11b2c5e4ea5d63ac1a12e2d7d548e24d78109689d", "role": "baseline reference pair (byte-identical to trial reference)", "bytes": 4195951},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/results/fp8_precompute_v1_precision/baseline_precision.json", "sha256": "4c3656de6539fd9b420f52c2e8b6b8e46fd3467be0c770e94abc3281b1e9f3d7", "role": "author trial precision record"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/results/fp8_precompute_v1_profile/profile_summary.json", "sha256": "ef376478e73580041009769f5a0a68909921443de11395ee26a59b4883a7b21d", "role": "author trial profile summary"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/results/fp8_precompute_v1_timing/baseline_timing.json", "sha256": "94dd149f1a3711f444716493d902b9fb32f38518fa8e7bdc870e87d32ca39e77", "role": "author trial device_event timing"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/logs/pytest_fp8_precompute_full.log", "sha256": "06a598f40c1e0840a962cf6a713ca74848417a3525d4b35513e2a86bc6e59f48", "role": "regression log (supplementary)"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/logs/pytest_fp8_precompute_r1.log", "sha256": "a1b978fe767718930576f838de32fbb2811f21bc9826ce06e2e33aaa149fdc1c", "role": "path-regression subset log (supplementary)"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/trial/fp8_precompute/CHANGES.diff", "sha256": "8d49418f7aee281dc88e7ae88654538fa2265f838f73e1013650a00e3c7c103b", "role": "trial source diff"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/trial/fp8_precompute/TREE_SHA256", "sha256": "84909a874b5cef246f9f7707f41a29c93c3020d990cb1c84a9b6737478929b0a", "role": "trial tree manifest hash (hashes SHA256SUMS)"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/trial/fp8_precompute/SHA256SUMS", "sha256": "d15eda950d4e22a75c011c81921d3314feeb11bd6bb21b8d2f38c924f7dd1caf", "role": "trial source manifest; verified 20/20 OK, 0 FAILED from inner tree"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/baseline_artifact/KvQuantSparseFlashAttentionVllm_864730273c710e2b0c30576585c0e682.o", "sha256": "69eea9a6925dd87d8434107c678959bd8f54e28237a827358eb032779ec73401", "role": "declared baseline artifact (hash matches TASK)"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/results/trial_fp8_precompute_kernel_sha256.txt", "sha256": "734b5546b4a478285dfbd49b51e819e26caddaa07c78dec8197b380d63a0655a", "role": "author-installed kernel hash record (claim only)"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/events.jsonl", "sha256": "64829e8fa08d561cbe181aa92f093cb05e5ccee668f63fe5812801650906150d", "role": "task event stream as read before verifier logging; hash will change when verifier events are appended"},
+    {"path": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/state/state.json", "sha256": "29e52dacc154723ac52f24043e0595bcf79214b984d2a8eccca5be960a61db3b", "role": "author FSM state (context only)"},
+    {"path": "/tmp/a5ops-verifier-kqsfa/verify_compare.py", "sha256": "ab668f3ad4e88089a1c7a43f019140f4faa3227ad9b4901731bae35adda6cc4c", "role": "verifier comparison script"},
+    {"path": "/tmp/a5ops-verifier-kqsfa/compare_result.json", "sha256": "b501c93c729a2d4e8d4bd5301542bb2ef350039091f7a82711b7297fc97b7a72", "role": "raw verifier comparison output"},
+    {"path": "/tmp/a5ops-verifier-kqsfa/trial_sums_check.log", "sha256": "3169c2604ac4b857eb0b2781ed124a95469156071502ea40112e45f7ace1d1d3", "role": "trial source SHA256SUMS check output"}
+  ],
+  "operands": {
+    "intake_original": "/tmp/a5ops-kqsfa-intake-1ozMUu.txt",
+    "intake_sha256": "aca3bfa529efd3e6288206280831336bd518c06facddfd6956967e9f04b5b765",
+    "task": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/TASK.md",
+    "case_manifest": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/cases/CASE_MANIFEST.json",
+    "candidate": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/results/fp8_precompute_v1_precision/profile_candidate.pt",
+    "reference": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/results/fp8_precompute_v1_precision/profile_reference.pt",
+    "criterion": "torch.testing.assert_close(candidate.float(), reference, atol=1e-3, rtol=1e-2); candidate BF16 vs CPU float32 reference, case profile_shape_v1, shape [32,64,512]"
+  },
+  "population_reconciliation": {
+    "intake_derivation": "The intake original records the user's verbatim request (start; output root /home/dsa_ops/10t_inference/optimize isolated by operator name), prior constraints (do both operators; use NPU cards 6 and 7; performance ladder toward roofline, not a 100x threshold), original case locator /home/dsa_ops/10t_inference/ops/cases (four RAR Ascend profiler archives for 16 DP ranks), source /vllm-workspace/vllm-ascend/csrc/attention/kv_quant_sparse_flash_attention_vllm, target Ascend950DT_9582 / CANN 9.2.1 / torch_npu 2.10.0 with device 6 timing and device 7 functional. The intake explicitly states the case directory contains profiler traces, not input tensors, and that the exact KQSFAV call shape and timings are in the DP0 CSV.",
+    "independent_dp0_observation": {
+      "source": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/cases/extracted/kernel_details.csv",
+      "sha256": "c74d11adfc1dd46432527062e3898d0fdb9138796d6df34f5ade23bf2e492b39",
+      "total_kernel_rows": 226053,
+      "kqsfa_rows": 1121,
+      "kqsfa_kernel_name": "KvQuantSparseFlashAttentionVllm",
+      "unique_input_shapes": 1,
+      "input_shapes": "32,64,512;22820,128,1,528;22820,128,1,528;32,1,2051;;;4,2100;4;4",
+      "unique_input_dtypes": 1,
+      "input_dtypes": "DT_BF16;DT_FLOAT8_E4M3FN;DT_FLOAT8_E4M3FN;INT32;DT_UNDEFINED;DT_UNDEFINED;INT32;INT32;INT32",
+      "unique_output_shapes": 1,
+      "output_shapes": "32,64,512;;",
+      "unique_output_dtypes": 1,
+      "output_dtypes": "DT_BF16;FLOAT;FLOAT",
+      "block_num": 32,
+      "mix_block_num": 64,
+      "duration_us": {"min": 80.885, "median": 83.705, "mean": 83.81232024977699, "max": 88.589, "n": 1121}
+    },
+    "derived_original_denominator": "One distinct execution shape repeated 1121 times in the extracted DP0 trace; no original input tensors or original output tensors are supplied anywhere in the intake or cases. There is no second KQSFAV shape in the extracted DP0 kernel table.",
+    "task_population_operationalization": "TASK freezes exactly one profile-shaped case, profile_shape_v1, with author-constructed input values (Q/key_data/scales/indices/block_table/seq lengths; seed 20261118). The manifest states actual_seq_lengths values are not present in the CSV and are frozen synthetic values. The numerical primary population is therefore 1 synthetic instance of the single original shape, not the 1121 original executions and not original tensor data.",
+    "coverage_limits": "The 1121 original executions cannot be replayed numerically because the archives contain profiler outputs only. Only the DP0 CSV was extracted and parsed; the four archives are hash-pinned but this environment has no unrar/7z/bsdtar, so the other 15 DP-rank CSVs were not parsed and cross-rank shape uniformity is UNKNOWN. The existing KQSFAV test file is additionally run as regression path coverage (not the original tensor population), consistent with the intake.",
+    "population_verdict": "No omitted user-supplied tensor case exists to execute; the single original shape is covered by the frozen case. The reconstruction is transparently documented, but the numerical PASS covers one author-frozen synthetic instance, not the 1121 original calls. Recorded as a population-scope caveat, not a numerical FAIL and not a rework trigger."
+  },
+  "reference_and_criterion_reconciliation": {
+    "declared_reference_locator": "TASK.md names harness/reference_kqsfa.py",
+    "actual_reference_locator": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/harness/case_kqsfa.py::cpu_reference",
+    "declared_file_exists": false,
+    "criterion_lineage": "atol=1e-3, rtol=1e-2 is exactly the FP8 A5 criterion at cases/reference_tests/test_kv_quant_sparse_flash_attention_vllm.py line 318 (test_a5_c8_lse). The main test at line 247 uses BF16_ATOL=6e-2, BF16_RTOL=7.8125e-3. The task therefore adopts the stricter existing FP8 criterion; no tolerance relaxation was applied.",
+    "reference_semantics_delta": "The task reference is float32 with no intermediate bf16 rounding and no application of the original test's _sparse_token_indices causal-threshold skip. Under an alternative reading of actual_seq_lengths_query as per-batch query counts (8/16/24/32), 6 of the 65632 generated ids (32 tokens x 2051 slots) would be filtered; this is quantified in method_sensitivity. Under the TND cumulative reading used by the frozen case, per-batch query length is 8 for all batches and the generated ids match the generator threshold, so filtering is not required. The difference does not change the verdict."
+  },
+  "primary_case_result": {
+    "case": "profile_shape_v1",
+    "candidate": {
+      "shape": [32, 64, 512],
+      "dtype": "torch.bfloat16",
+      "all_finite": true,
+      "sha256": "7241f2a79f1c3beac1de7d8aebb812bc7e3245b2ac883510b3e71769d9a56bf7",
+      "bytes": 2098799
+    },
+    "reference": {
+      "shape": [32, 64, 512],
+      "dtype": "torch.float32",
+      "all_finite": true,
+      "sha256": "f38e1eff8fcbbf295f81f1a11b2c5e4ea5d63ac1a12e2d7d548e24d78109689d",
+      "bytes": 4195951
+    },
+    "shape_dtype_match": true,
+    "criterion": {"atol": 1e-3, "rtol": 1e-2},
+    "n_elements": 1048576,
+    "n_violations": 0,
+    "max_abs": 2.3000407963991165e-05,
+    "max_signal_relative_error": 0.004665076097324256,
+    "mean_signal_relative_error": 0.002654858578313545,
+    "max_relative_error_on_50pct_peak": 0.006146633066236973,
+    "mean_abs": 2.434029966025264e-06,
+    "reference_peak": 0.00493033928796649,
+    "reference_mean_abs": 0.0009168209508061409,
+    "max_elementwise_relative_error_all_elements": 23679.0,
+    "max_elementwise_note": "Dominated by near-zero reference elements; not a meaningful signal metric. The author's max_rel_on_50pct_peak and global signal-relative metrics are reported instead.",
+    "torch_testing_assert_close_replay": "PASS",
+    "result": "PASS"
+  },
+  "reference_fidelity": {
+    "method": "Regenerated the frozen CPU inputs with harness case_kqsfa.make_inputs(seed=20261118, kv_dtype='fp8', to_device=False) under torch 2.10.0+cpu and recomputed the declared cpu_reference; also implemented the manifest semantics independently in the verifier script.",
+    "saved_reference_exact_equal_to_recomputed_declared_reference": true,
+    "max_abs_saved_vs_recomputed": 0.0,
+    "declared_reference_vs_independent_float32_implementation_max_abs": 0.0,
+    "candidate_equals_bf16_rounded_reference_exactly": false,
+    "candidate_vs_bf16_rounded_reference_differing_elements": 510148,
+    "note": "The saved reference is reproducible bit-exactly from the documented frozen case and is not fitted to the candidate. The candidate carries genuine nonzero kernel error (max_abs 2.3e-5), not merely a bf16 cast of the reference."
+  },
+  "method_sensitivity": {
+    "variants": [
+      {
+        "name": "no_filter_float32",
+        "causal_filter": false,
+        "bf16_intermediate_rounding": false,
+        "total_skipped_ids": 0,
+        "candidate_max_abs": 2.300041e-05,
+        "candidate_max_signal_relative": 4.665076e-03,
+        "candidate_n_violations": 0,
+        "pass": true
+      },
+      {
+        "name": "filter_float32",
+        "causal_filter": true,
+        "bf16_intermediate_rounding": false,
+        "total_skipped_ids": 6,
+        "skipped_ids_per_token": [0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,1,0,0,1,0,1,0,0,1,0,0,0,0,0,1],
+        "candidate_max_abs": 1.222295e-04,
+        "candidate_max_signal_relative": 2.468348e-02,
+        "candidate_n_violations": 0,
+        "pass": true
+      },
+      {
+        "name": "no_filter_bf16round",
+        "causal_filter": false,
+        "bf16_intermediate_rounding": true,
+        "total_skipped_ids": 0,
+        "candidate_max_abs": 2.133101e-05,
+        "candidate_max_signal_relative": 4.325563e-03,
+        "candidate_n_violations": 0,
+        "pass": true
+      },
+      {
+        "name": "filter_bf16round_original_test",
+        "causal_filter": true,
+        "bf16_intermediate_rounding": true,
+        "total_skipped_ids": 6,
+        "candidate_max_abs": 1.244500e-04,
+        "candidate_max_signal_relative": 2.512232e-02,
+        "candidate_n_violations": 0,
+        "pass": true
+      }
+    ],
+    "interpretation": "Every plausible reference convention (pure float32, original-test bf16 rounding, with or without the causal-threshold filter under a per-batch-count reading of actual_seq_lengths_query) passes the original atol=1e-3/rtol=1e-2 criterion with 0 violations. The candidate is closest to the no-filter variants, consistent with all 2051 ids being valid under the frozen case's TND cumulative reading. The criterion is dominated by atol=1e-3, about 20.3% of the reference peak 4.93e-3, so the PASS is weakly discriminating but is the original test's stricter FP8 criterion with no relaxation."
+  },
+  "regression_supplementary": {
+    "log": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/logs/pytest_fp8_precompute_full.log",
+    "sha256": "06a598f40c1e0840a962cf6a713ca74848417a3525d4b35513e2a86bc6e59f48",
+    "observed_final_line": "44 passed, 34 skipped, 17 warnings in 6.19s",
+    "failed_or_error_lines": 0,
+    "subset_log": "/home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/logs/pytest_fp8_precompute_r1.log",
+    "subset_observed_final_line": "24 passed, 54 deselected, 17 warnings in 5.74s",
+    "limitations": "The logs record no test path, command line, device, kernel/DSO identity or captured start/end markers. events.jsonl has command-start for both pytest runs (device '6') but no command-end event, so the regression result is supplementary and unsealed. TASK assigns functional/regression to device 7 while the author event says device 6; device identity is not verifiable from the log.",
+    "supplementary_result": "Consistent with the author report (44 passed, 34 skipped, 0 failed), but not used as the primary numerical check."
+  },
+  "artifact_identity": {
+    "candidate_sha256": "7241f2a79f1c3beac1de7d8aebb812bc7e3245b2ac883510b3e71769d9a56bf7",
+    "reference_sha256": "f38e1eff8fcbbf295f81f1a11b2c5e4ea5d63ac1a12e2d7d548e24d78109689d",
+    "trial_pair_equals_baseline_pair": true,
+    "baseline_pair_note": "results/profile_candidate.pt and results/profile_reference.pt are byte-identical to results/fp8_precompute_v1_precision/profile_candidate.pt and profile_reference.pt. The trial output is therefore indistinguishable from the baseline output by bytes, which is consistent with a semantics-preserving change but does not prove which DSO produced either file.",
+    "loaded_dso_identity": "UNKNOWN",
+    "loaded_dso_evidence": "Author events claim loaded_kernel_sha256=e9b144f8891af9a23b9d78a307c7d8d5a09e5689f67e21b20dea6291b905cf41 for the trial precision/timing/profile runs; the build event reports new_fp8_kernel_sha256=e9b144f8...; results/trial_fp8_precompute_kernel_sha256.txt records the installed .o hash e9b144f8... (baseline 69eea9a6...). These are producer claims; the .pt files carry no provenance and I did not read the loaded DSO or load maps. Not independently proven.",
+    "trial_source_integrity": "trial/fp8_precompute/SHA256SUMS verifies 20/20 files OK, 0 FAILED when run from the inner kv_quant_sparse_flash_attention_vllm tree; TREE_SHA256 (d15eda...) is the SHA-256 of that SHA256SUMS manifest. Changed files: op_kernel/kv_quant_sparse_flash_attention_vllm.cpp 06914d11..., op_host/..._tiling.cpp 2f5eab3f... . CHANGES.diff is the declared two-site dtype-gate extension INT8 -> INT8|FLOAT8_E4M3FN.",
+    "baseline_artifact": "baseline_artifact/KvQuantSparseFlashAttentionVllm_864730273c710e2b0c30576585c0e682.o SHA-256 69eea9a6925dd87d8434107c678959bd8f54e28237a827358eb032779ec73401 matches TASK."
+  },
+  "defects_and_gaps": [
+    "TASK reference locator defect: TASK.md names harness/reference_kqsfa.py, which does not exist. The actual declared reference implementation is cpu_reference in harness/case_kqsfa.py. Documentation defect only; the reference was found and reproduced exactly.",
+    "Reference-description defect: TASK describes the reference as including causal sparse selection derived from _reference_attention/test_a5_c8_lse, but cpu_reference applies neither the original test's _sparse_token_indices threshold skip nor its bf16 intermediate rounding. Quantified in method_sensitivity: max_abs 1.2e-4 and 0 criterion violations under the alternative convention, so immaterial to this verdict.",
+    "Population-scope caveat: the primary population is one author-frozen synthetic profile-shaped instance, not the 1121 original trace executions or original tensors. No original tensor case exists to run; the single original shape is covered.",
+    "Cross-rank coverage UNKNOWN: only the extracted DP0 CSV was parsed; the other 15 DP-rank CSVs inside the four hash-pinned RAR archives were not parsed because no RAR extraction tool is available in this environment. Intake states DP0 carries the exact shape; cross-rank uniformity was not independently confirmed.",
+    "Author precision JSON field defect: results/fp8_precompute_v1_precision/baseline_precision.json stores filesystem paths in fields named sha256_file, so the producer record does not actually contain artifact hashes. Independent hashes are recorded here.",
+    "Regression evidence gap: both pytest runs have command-start but no command-end event in events.jsonl; logs lack test path/device/DSO identity. TASK specifies device 7 for functional/regression while the author event says device 6.",
+    "Loaded-DSO identity is UNKNOWN from saved outputs; the candidate/reference .pt files are byte-identical to the baseline pair, and the e9b144f8... kernel identity rests on producer event claims only.",
+    "Verifier native session identity gap: CLAUDE_CODE_SESSION_ID is identical to the parent session ID; no distinct native verifier ID is exposed in this environment.",
+    "Criterion discrimination caveat: atol=1e-3 is ~20.3% of the reference peak (4.93e-3), so the PASS is weakly discriminating. It is nevertheless the original existing FP8 test criterion; the author did not relax a tolerance after failure."
+  ],
+  "unexecuted": [
+    "No NPU/device execution was performed; the brief requires CPU-only saved-output replay.",
+    "Kernel and device_event performance claims were not independently re-measured; this result verifies precision of saved outputs only, not the 59.885 us / 94.020 us timing claims.",
+    "Other DP-rank trace contents were not parsed (no RAR extraction tooling).",
+    "Original 1121 executions were not replayed (no input tensors exist).",
+    "No source, candidate, reference, baseline artifact or installed artifact was modified."
+  ],
+  "verdict": "verified",
+  "verdict_reason": "The saved trial candidate (BF16 [32,64,512], SHA-256 7241f2a7...) matches the CPU float32 reference (SHA-256 f38e1eff...) under the original criterion atol=1e-3/rtol=1e-2 with 0 violations out of 1,048,576 elements; max_abs 2.3000407963991165e-05; max signal-relative 4.665076097324256e-03; mean signal-relative 2.654858578313545e-03. The reference reproduces bit-exactly from the frozen seed. The regression log is consistent as supplementary evidence. Population, method, identity and evidence-sealing gaps are documented above; none changes the numerical verdict for the frozen primary case."
+}

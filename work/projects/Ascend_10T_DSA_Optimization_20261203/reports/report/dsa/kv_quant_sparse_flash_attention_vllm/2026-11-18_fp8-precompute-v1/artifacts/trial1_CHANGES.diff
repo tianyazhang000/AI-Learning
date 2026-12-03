@@ -1,0 +1,25 @@
+diff -ruN /home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/source/kv_quant_sparse_flash_attention_vllm/op_host/kv_quant_sparse_flash_attention_vllm_tiling.cpp /home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/trial/fp8_precompute/kv_quant_sparse_flash_attention_vllm/op_host/kv_quant_sparse_flash_attention_vllm_tiling.cpp
+--- /home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/source/kv_quant_sparse_flash_attention_vllm/op_host/kv_quant_sparse_flash_attention_vllm_tiling.cpp	2026-11-02 14:40:50.000000000 +0800
++++ /home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/trial/fp8_precompute/kv_quant_sparse_flash_attention_vllm/op_host/kv_quant_sparse_flash_attention_vllm_tiling.cpp	2026-11-18 19:04:24.724000000 +0800
+@@ -562,7 +562,8 @@
+             workspaceSize_ += (S2_BASE_SIZE * dSize * GetTypeSize(qsfaInfo_->inputQType) \
+                 * TRIPLE_BUFFER_NUM * (aicNum >> 1));
+         }
+-        if (qsfaInfo_->inputKvType == ge::DT_INT8 && qsfaInfo_->kvLayout == QSFALayout::PA_BSND &&
++        if ((qsfaInfo_->inputKvType == ge::DT_INT8 || qsfaInfo_->inputKvType == ge::DT_FLOAT8_E4M3FN) &&
++            qsfaInfo_->kvLayout == QSFALayout::PA_BSND &&
+             qsfa_a5::CanPrecomputeAddresses(qsfaInfo_->blockSize, qsfaInfo_->maxBlockNumPerBatch,
+                 qsfaInfo_->sparseBlockCount, qsfaInfo_->sparseMode,
+                 qsfaInfo_->gSize > 64, qsfaInfo_->qHeadDim == 512)) {
+diff -ruN /home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/source/kv_quant_sparse_flash_attention_vllm/op_kernel/kv_quant_sparse_flash_attention_vllm.cpp /home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/trial/fp8_precompute/kv_quant_sparse_flash_attention_vllm/op_kernel/kv_quant_sparse_flash_attention_vllm.cpp
+--- /home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/source/kv_quant_sparse_flash_attention_vllm/op_kernel/kv_quant_sparse_flash_attention_vllm.cpp	2026-11-02 14:40:50.000000000 +0800
++++ /home/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/trial/fp8_precompute/kv_quant_sparse_flash_attention_vllm/op_kernel/kv_quant_sparse_flash_attention_vllm.cpp	2026-11-18 19:04:24.120000000 +0800
+@@ -125,7 +125,7 @@
+ {
+     __gm__ const KvQuantSparseFlashAttentionVllmTilingDataMla *meta =
+         reinterpret_cast<__gm__ const KvQuantSparseFlashAttentionVllmTilingDataMla *>(tiling);
+-    if constexpr (ORIG_DTYPE_KEY == DT_INT8 && PAGE_ATTENTION) {
++    if constexpr ((ORIG_DTYPE_KEY == DT_INT8 || ORIG_DTYPE_KEY == DT_FLOAT8_E4M3FN) && PAGE_ATTENTION) {
+         if (qsfa_a5::CanPrecomputeAddresses(meta->baseParams.blockSize, meta->baseParams.maxBlockNumPerBatch,
+                 meta->baseParams.sparseBlockCount, meta->baseParams.sparseMode,
+                 IS_SPLIT_G, meta->baseParams.dSizeVInput == 528)) {

@@ -1,0 +1,4 @@
+arm=STACK180_R1B_R1
+acceptance n=64 median=5.400 max=8.000 p90=5.850
+floor n=105 min=39.68 p10=39.78
+tpot=33.3 tok/s=471.4142

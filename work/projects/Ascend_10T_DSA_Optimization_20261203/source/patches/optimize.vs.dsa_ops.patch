@@ -1,0 +1,168 @@
+--- a/dsa_ops/10t_inference/optimize/final_ops/README.md
++++ b/t00893162/10t_inference/optimize/final_ops/README.md
+@@ -11,9 +11,14 @@
+ | `KeyPool` | `token-kv-v1` | `b9314685...` (BF16) / `18e69803...` (FP16); tiling `8c48bb19...` (same core6) | core6 16.368 → **17.95 µs** op (+1.58 store; independent 18.114); removes the model tail Gather+2×MatMulV3 (≈18.05 µs/layer) → net ≈**16.5 µs/layer**, 19 layers ≈0.31 ms/forward (≈0.69% E2E estimate) | aligned/unaligned pooled & state bit-exact, Gate bit-exact, K ≤1 BF16 ulp; independent `verified`; **full model E2E/regression NOT_RUN** |
+ | `KeyPool tail fusion` (vllm-side companion) | `triton-tail-v1` | — (Triton kernel) | kernel 25.73 → **22.59 µs** (1.14x); event p10 86.4 → **57.5 µs** (1.50x) | key/gate PASS; integrated module-level; full E2E **NOT_RUN**. Superseded for the model path by the KeyPool `token_kv` candidate; kept as fallback |
+ | `quant_mla_prolog` | `cannbotdsl-34cc00f-mxfp8-c8-v1` | n/a: CANNBot-DSL AOT (`QuantMlaPrologKernel`, 32 AIC / 64 AIV) | fused MLA prolog **31.5–31.9 µs** vs same-device decomposed **66.51 µs** (2.06–2.11x); trace chain 83.27 µs | upstream CPU golden PASS (Q/QR/cache/acceptance); reference implementation, not integrated; independent **NOT_RUN** |
++| `KvQuantSparseFlashAttentionVllm` | `fp8-quadmerge-v1` | `e02f712d...` (`KvQuantSparseFlashAttentionVllm_864730273c...o`); tiling `0bb1c87e...` (unchanged) | real 4-request dump: reference 83.151 → pair-merge 68.570 → **quad 60.754 µs** (1.369× ref, 1.114× pair); output bit-exact | full KQSFAV test file 44 passed / 34 skipped; **independent verification + full E2E/regression NOT_RUN** |
+ 
+-`KvQuantSparseFlashAttentionVllm` is **withdrawn** (no current entry). Its
+-`fp8-fullchunk-fastpath-v1` was archived to
++`KvQuantSparseFlashAttentionVllm` now has an entry: **`fp8-quadmerge-v1`**
++(2026-11-26; op-level verified on the real 4-request dump, independent
++verification and full E2E NOT_RUN). The entry ships a single-op vendor
++(`vendor/custom_transformer`); for a serving arm use the 27-op drop-in
++`network/stack/pure_ops/kqsfa_quadmerge_full/vendors/custom_transformer`. Its
++previous `fp8-fullchunk-fastpath-v1` was withdrawn and archived to
+ `../kv_quant_sparse_flash_attention_vllm/final_ops_archive_fp8fullchunk/`
+ after the full-model E2E showed a regression: the full optimized vendor
+ (KQSFAV 84.63 → **101.96 µs, +20.5%**; 41-op 515.80 → 532.41 µs, +3.22%).
+@@ -21,8 +26,10 @@
+ (`block_table = arange`, independent random indices), whose pipe mix is
+ scalar-bound (AIV scalar 0.916 / MTE2 0.651) while the real trace is
+ MTE2-bound (0.839 / 0.784). The reference KQSFAV kernel (`325a0bec…`) is the
+-real-workload baseline. A new cycle (faithful case + baseline) is in
+-`../kv_quant_sparse_flash_attention_vllm/`.
++real-workload baseline. The new faithful-case cycle produced `fp8-quadmerge-v1`
++(entry above): real-dump paired replay 83.151 → 60.754 µs with bit-exact
++output; full E2E and independent verification remain NOT_RUN. Journal:
++`../kv_quant_sparse_flash_attention_vllm/kernels_update.md`.
+ 
+ `PoolKeyIndexer` is intentionally absent. Its `3437a42c-u16` candidate was
+ **archived** to `../pool_key_indexer/final_ops_archive_3437a42c/` after a paired
+@@ -93,13 +100,17 @@
+ 
+ ## Provenance
+ 
+-- `KvQuantSparseFlashAttentionVllm` (**no current entry**): `fp8-fullchunk-fastpath-v1`
+-  archived at `../kv_quant_sparse_flash_attention_vllm/final_ops_archive_fp8fullchunk/`
++- `KvQuantSparseFlashAttentionVllm`: current entry `fp8-quadmerge-v1`
++  (2026-11-26), task `../kv_quant_sparse_flash_attention_vllm` lifecycle 3,
++  trial `trial/fp8_precompute_pairmerge_v2`, journal
++  `../kv_quant_sparse_flash_attention_vllm/kernels_update.md`; full 27-op E2E
++  vendor
++  `../../network/stack/pure_ops/kqsfa_quadmerge_full/vendors/custom_transformer`.
++  The previous `fp8-fullchunk-fastpath-v1` is archived at
++  `../kv_quant_sparse_flash_attention_vllm/final_ops_archive_fp8fullchunk/`
+   after the real-workload E2E regression (KQSFAV 84.63 → 101.96 µs, +20.5%;
+-  41-op 515.80 → 532.41 µs, +3.22%). The reference kernel (`325a0bec…`) is the
+-  real-workload baseline; a new faithful-case/baseline cycle is recorded in
+-  `../kv_quant_sparse_flash_attention_vllm/kernels_update.md` and
+-  `../../report/dsa/kv_quant_sparse_flash_attention_vllm/`.
++  41-op 515.80 → 532.41 µs, +3.22%). The reference kernel (`325a0bec…`) remains
++  the real-workload baseline.
+ - `PoolKeyIndexer` (**no optimized entry**): the `3437a42c-u16` candidate is
+   archived at `../pool_key_indexer/final_ops_archive_3437a42c/`; its paired A/B
+   vs the deployed cases vendor (`8011a1cd` / `bf50abe3…`) was 1.00x with
+--- a/dsa_ops/10t_inference/optimize/final_ops/quant_mla_prolog/source/quant_mla_prolog.py
++++ b/t00893162/10t_inference/optimize/final_ops/quant_mla_prolog/source/quant_mla_prolog.py
+@@ -8347,6 +8347,17 @@
+             compact_head_handoff = (group, slots)
+             wqb_tile_rows = compact_rows
+             absorb_tile_rows = compact_rows
++    # Experimental tiling lever for the T=32 decode case.  Default off; the
++    # value must name a compact-handoff shape already accepted by the program
++    # builder (group,slots), e.g. QMLAP_FORCE_COMPACT=2,2.
++    _force_compact = _os.environ.get("QMLAP_FORCE_COMPACT")
++    if _force_compact and T == 32:
++        try:
++            _fg, _fs = (int(_part) for _part in _force_compact.split(",", 1))
++            if 1 <= _fg <= min(N, 8) and 1 <= _fs <= COMPACT_HANDOFF_MAX_SLOTS:
++                compact_head_handoff = (_fg, _fs)
++        except (ValueError, TypeError):
++            pass
+     return (
+         dim,
+         q_lora,
+--- a/dsa_ops/10t_inference/optimize/final_ops/quant_mla_prolog/evidence/harness/run_qmlap.py
++++ b/t00893162/10t_inference/optimize/final_ops/quant_mla_prolog/evidence/harness/run_qmlap.py
+@@ -66,7 +66,7 @@
+     operator = sample.quant_mla_prolog
+ 
+     dim, ql, heads, dn, dr = 6144, 2048, 64, 256, 0
+-    qm, wm, nz, cache_mode, rope_mode = 1, 1, True, 0, 0
++    qm, wm, nz, cache_mode, rope_mode = 1, 1, False, 0, 0
+     cpu_args, weights, attrs = test.make_inputs(
+         qm, wm, nz, cache_mode, dn, dr, rope_mode,
+         tokens=args.tokens, ql=ql, dim=dim, heads=heads,
+@@ -115,6 +115,16 @@
+         *(v.npu() if v is not None else None for v in cpu_args[4:]),
+     ]
+ 
++    # Latest cannbot-dsl requires enum instances; old sample accepted ints.
++    for key, enum_name in (
++        ("w_qr_quant_mode", "WQrQuantMode"),
++        ("qkv_quant_mode", "QkvQuantMode"),
++        ("cache_mode", "CacheMode"),
++        ("rope_mode", "RopeMode"),
++    ):
++        enum_cls = getattr(sample, enum_name, None)
++        if enum_cls is not None and key in attrs and not isinstance(attrs[key], enum_cls):
++            attrs[key] = enum_cls(attrs[key])
+     sample.quant_mla_prolog_precheck(*device_args, **attrs)
+     torch.npu.synchronize()
+     t0 = time.time()
+--- a/dsa_ops/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/kernels_update.md
++++ b/t00893162/10t_inference/optimize/kv_quant_sparse_flash_attention_vllm/kernels_update.md
+@@ -746,3 +746,50 @@
+   fullchunk full-vendor tiling is compatible with the pair-merge kernel.
+   Precision outputs are the same bit-exact files as the overlay run.
+   E2E NOT_RUN (owner instruction).
++
++## 2026-11-24 — lifecycle 3 (owner-requested): real-workload quad-merge v1 (RETAINED, op-level)
++
++Owner asked to continue the operator after the EP8 41-op window gain
++(−1.54%) was judged too small. The prior performance budget (8/8) was
++exhausted; this is a new owner-authorized cycle, not a re-use of that budget.
++Environment: old-cluster node .192, `dsa_ops:e2e` container (CANN 9.2.1,
++torch_npu 2.10.0.post7), device 0; real 4-request dump
++`ops/cases/kv_quant_sparse_flash_attention_vllm_4req/dp0_call0.pt`.
++
++Real-data structure (measured on the dump): PoolKeyIndexer topk = 512 pools ×
++4 consecutive tokens; 99.85% of valid topk tokens form contiguous physical
++runs of **exactly 4** (only 7 tail runs of length 1–3; no runs ≥5). pair-merge
++v1 only merges 2 adjacent rows, so half the DMA issue count remains.
++
++Trial `fp8_precompute_pairmerge_v2` (source header SHA-256
++`994e0284ef4952a8187a2eef4e6c53322a416bbce176ab9f1041609f4c3814f1`): in
++`ProcessSparseKv`'s `IS_VEC_S2PHYADDR` branch, look ahead one pair; when all
++four precomputed physical addresses are contiguous and monotonic, issue one
++`DataCopyPad(blockCount=4, srcStride=0)`; otherwise fall back to the pair path.
++No op_host/tiling change (tiling keys unchanged).
++
++Paired cold-cache replay on .192 (same dump, 40 KV copies, 5 profiled calls):
++
++| vendor | Duration median (µs) | AIV scalar | AIV MTE2 | vec | MAC |
++|---|---:|---:|---:|---:|---:|
++| reference `325a0bec` | 83.151 | 0.908 | 0.735 | 0.344 | 0.276 |
++| pair-merge `39139077` | 68.570 | 0.735 | 0.693 | 0.426 | 0.347 |
++| **quad-merge `e02f712d`** | **60.754** | 0.813 | 0.610 | 0.456 | 0.372 |
++
++- quad/reference **1.369x**; quad/pair-merge **1.114x** (−7.82 µs).
++- Absolute MTE2 47.5 → 37.1 µs; absolute scalar ~50 → 49 µs (unchanged):
++  the gain is the DMA-issue reduction, as intended. Kernel is now
++  scalar-bound (~49 µs AIV scalar).
++- Precision: real-dump output **bit-exact** vs reference (`torch.equal=True`,
++  0/1,048,576 elements differ).
++- Full existing KQSFAV test file with the quad vendor prepended:
++  **44 passed / 34 skipped / 0 failed** (same as the pair-merge baseline).
++- Vendor: `network/stack/pure_ops/kqsfa_quadmerge/vendors/custom_transformer`
++  (built from the v2 source; KQSFAV kernel file `864730273c…` = `e02f712d…`).
++- E2E **NOT_RUN**. The full-vendor merge path is verified: copy the quad
++  KQSFAV kernel directory into the 27-op pair-merge full vendor; the two
++  builds' `.json` metadata differ only in the kernel `sha256`.
++- Next discriminating action: E2E window A/B (R1 → quad → R2, same node and
++  session). After that, the only remaining structural direction is FP8 cube
++  matmul with per-128-tile scale accumulation (journal estimate ~1.4x
++  further, gather floor ~35 µs).
+--- a/dsa_ops/10t_inference/optimize/key_pool/build/ops-base/attention/key_pool/op_host/arch35/key_pool_tiling.cpp
++++ b/t00893162/10t_inference/optimize/key_pool/build/ops-base/attention/key_pool/op_host/arch35/key_pool_tiling.cpp
+@@ -147,7 +147,7 @@
+     baseParams_->usedCoreNum = aicNum_;
+     constexpr uint32_t SMALL_TOKEN_LIMIT = 256U;
+     constexpr uint32_t MODEL_HEAD_DIM = 128U;
+-    constexpr uint32_t SMALL_INPUT_CORE_LIMIT = 6U;
++    constexpr uint32_t SMALL_INPUT_CORE_LIMIT = 32U;
+     // Keep launch size and task partitioning consistent for small workloads.
+     if (baseParams_->headDim == MODEL_HEAD_DIM && baseParams_->tokenSize <= SMALL_TOKEN_LIMIT) {
+         baseParams_->usedCoreNum = std::min(aicNum_, SMALL_INPUT_CORE_LIMIT);

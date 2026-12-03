@@ -1,0 +1,96 @@
+diff -ru trial/fp8_precompute_pairmerge_v1/kv_quant_sparse_flash_attention_vllm/op_kernel/arch35/kv_quant_sparse_flash_attention_vllm_service_vector_mla.h trial/fp8_precompute_pairmerge_v2/kv_quant_sparse_flash_attention_vllm/op_kernel/arch35/kv_quant_sparse_flash_attention_vllm_service_vector_mla.h
+--- trial/fp8_precompute_pairmerge_v1/kv_quant_sparse_flash_attention_vllm/op_kernel/arch35/kv_quant_sparse_flash_attention_vllm_service_vector_mla.h	2026-11-21 10:14:09.900861310 +0800
++++ trial/fp8_precompute_pairmerge_v2/kv_quant_sparse_flash_attention_vllm/op_kernel/arch35/kv_quant_sparse_flash_attention_vllm_service_vector_mla.h	2026-11-24 16:48:44.756580420 +0800
+@@ -128,6 +128,8 @@
+         int64_t s2StartIdx, const RunInfo &runInfo, ConstInfo &constInfo);
+     __aicore__ inline uint32_t CopyInKvSparse(LocalTensor<KV_T> kvInUb , int64_t startRow, int64_t token0Idx,
+         int64_t token1Idx, const RunInfo &runInfo, ConstInfo &constInfo);
++    __aicore__ inline uint32_t CopyInKvSparse4(LocalTensor<KV_T> kvInUb, int64_t startRow, int64_t token0Idx,
++        int64_t token1Idx, int64_t token2Idx, int64_t token3Idx, ConstInfo &constInfo);
+     __aicore__ inline void DequantKv(LocalTensor<Q_T> antiKvTensorAsB16, LocalTensor<KV_T> srcTensor, int64_t dealRow,
+         ConstInfo &constInfo);
+     __aicore__ inline void CopyOutKvUb2L1(Buffer<BufferType::L1, SyncType::CROSS_CORE_SYNC_FORWARD> &outputL1,
+@@ -380,6 +382,32 @@
+     return (keyOffset0 > -1) + (keyOffset1 > -1);
+ }
+ 
++TEMPLATES_DEF_NO_DEFAULT __aicore__ inline uint32_t QSFAVectorService<TEMPLATE_ARGS>::CopyInKvSparse4(
++    LocalTensor<KV_T> kvInUb, int64_t startRow, int64_t token0Idx, int64_t token1Idx, int64_t token2Idx,
++    int64_t token3Idx, ConstInfo &constInfo)
++{
++    uint32_t combineBytes = constInfo.dSizeVInput * sizeof(KV_T);
++    uint32_t combineDim = combineBytes / sizeof(KV_T);
++    uint32_t combineDimAlign = CeilAlign(combineBytes, BUFFER_SIZE_BYTE_32B) / sizeof(KV_T);
++    DataCopyExtParams intriParams;
++    intriParams.blockCount = 4;
++    intriParams.blockLen = combineBytes;
++    intriParams.srcStride = 0;
++    intriParams.dstStride =
++        (dVTemplateTypeInput - combineDimAlign) * sizeof(KV_T) / BUFFER_SIZE_BYTE_32B;
++    DataCopyPadExtParams<KV_T> padParams;
++    padParams.isPad = true;
++    padParams.leftPadding = 0;
++    padParams.rightPadding = combineDimAlign - combineDim;
++    padParams.paddingValue = 0;
++    int64_t low = token0Idx;
++    if (token1Idx < low) low = token1Idx;
++    if (token2Idx < low) low = token2Idx;
++    if (token3Idx < low) low = token3Idx;
++    DataCopyPad(kvInUb[startRow * dVTemplateTypeInput], keyGm[low], intriParams, padParams);
++    return 4;
++}
++
+ // fp8->fp32
+ static constexpr MicroAPI::CastTrait castTraitFp8_1 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
+                                                        MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+@@ -637,15 +665,47 @@
+         while (dealRow < maxDealRow && s2 < sparseS2End) { // 拷贝满16行或者遇到-1
+             if constexpr (IS_VEC_S2PHYADDR) {
+                 GetRealS2Addr(token0Idx, token1Idx, s2, topkBS1Idx, s2LoopOffset, qsfaRunInfo, qsfaConstInfo);
+-            } else {
+-                GetRealCmpS2Idx(token0Idx, token1Idx, s2, topkBS1Idx, s2LoopOffset, qsfaRunInfo, qsfaConstInfo);
++                s2 += 2; // 每次搬运2行
++                if (token0Idx == -1 && token1Idx == -1) {
++                    meetEnd = true;
++                    break;
++                }
++                if (token1Idx == -1) {
++                    dealRow += CopyInKvSparse(kvInUb, dealRow, token0Idx, token1Idx, qsfaRunInfo, qsfaConstInfo);
++                    meetEnd = true;
++                    break;
++                }
++                // Real PoolKeyIndexer topk rows are 512 pool groups of 4
++                // consecutive tokens.  When the next adjacent pair is also
++                // contiguous, fetch all four rows with one 4-row DataCopyPad;
++                // this halves the DMA issue count versus pair-merge.
++                if (qsfaConstInfo.sparseBlockSize == 1 && dealRow + 4 <= maxDealRow &&
++                    s2 + 2 <= sparseS2End) {
++                    int64_t token2Idx, token3Idx;
++                    GetRealS2Addr(token2Idx, token3Idx, s2, topkBS1Idx, s2LoopOffset, qsfaRunInfo, qsfaConstInfo);
++                    if (token2Idx >= 0 && token3Idx >= 0) {
++                        int64_t step = static_cast<int64_t>(qsfaConstInfo.dSizeVInput * sizeof(KV_T));
++                        int64_t d10 = token1Idx - token0Idx;
++                        int64_t d21 = token2Idx - token1Idx;
++                        int64_t d32 = token3Idx - token2Idx;
++                        if ((d10 == step || d10 == -step) && d21 == d10 && d32 == d10) {
++                            dealRow += CopyInKvSparse4(kvInUb, dealRow, token0Idx, token1Idx,
++                                                       token2Idx, token3Idx, qsfaConstInfo);
++                            s2 += 2;
++                            continue;
++                        }
++                    }
++                }
++                dealRow += CopyInKvSparse(kvInUb, dealRow, token0Idx, token1Idx, qsfaRunInfo, qsfaConstInfo);
++                continue;
+             }
++            GetRealCmpS2Idx(token0Idx, token1Idx, s2, topkBS1Idx, s2LoopOffset, qsfaRunInfo, qsfaConstInfo);
+             s2 += 2; // 每次搬运2行
+             if (token0Idx == -1 && token1Idx == -1) {
+                 meetEnd = true;
+                 break;
+             }
+-            if constexpr (IsSameType<KV_T, int8_t>::value && !IS_VEC_S2PHYADDR) {
++            if constexpr (IsSameType<KV_T, int8_t>::value) {
+                 if (qsfaConstInfo.sparseBlockSize == 1) {
+                     dealRow += CopyInKvHoisted(kvInUb, dealRow, token0Idx, token1Idx, qsfaRunInfo, qsfaConstInfo,
+                                                kvParams, kvPadding);

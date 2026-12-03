@@ -1,0 +1,127 @@
+diff --git a/vllm/v1/worker/gpu/async_utils.py b/vllm/v1/worker/gpu/async_utils.py
+index 46182b7854..4ced70e650 100644
+--- a/vllm/v1/worker/gpu/async_utils.py
++++ b/vllm/v1/worker/gpu/async_utils.py
+@@ -1,6 +1,8 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+ import contextlib
++import os
++import time
+ from collections.abc import Iterator
+ from dataclasses import dataclass, field
+ from typing import TYPE_CHECKING
+@@ -9,6 +11,7 @@ import numpy as np
+ import torch
+ 
+ import vllm.envs as envs
++from vllm.logger import init_logger
+ from vllm.model_executor.layers.fused_moe.all2all_utils import get_ep_all2all_manager
+ from vllm.v1.outputs import (
+     AsyncModelRunnerOutput,
+@@ -24,6 +27,9 @@ if TYPE_CHECKING:
+     from vllm.distributed.aux_output_connector.worker import PendingAuxOutput
+     from vllm.v1.worker.gpu.input_batch import InputBatch
+ 
++logger = init_logger(__name__)
++_STEP_TIMING_STATS = {"n": 0, "forward": 0.0, "drafter": 0.0, "step": 0.0}
++
+ 
+ @dataclass(frozen=True)
+ class StepTimingSample:
+@@ -56,6 +62,7 @@ class StepTimingCollector:
+     def __init__(self):
+         self._collecting = False
+         self._step: StepTimingEvents | None = None
++        self._step_t0 = 0.0
+         self._batch = (False, 0, 0)
+         self._timed: list[tuple[StepTimingEvents, tuple[bool, int, int]]] = []
+ 
+@@ -93,9 +100,10 @@ class StepTimingCollector:
+         self._batch = (full_cudagraph, input_batch.num_tokens, input_batch.num_reqs)
+ 
+     def forward_start(self) -> None:
+-        if self._collecting:
++        if self._collecting or os.environ.get("VLLM_STEP_TIMING") == "1":
+             self._step = StepTimingEvents()
+             self._step.forward_start.record()
++            self._step_t0 = time.perf_counter()
+ 
+     def forward_end(self) -> None:
+         if self._step is not None:
+@@ -109,6 +117,47 @@ class StepTimingCollector:
+         """Ends the step: only steps that reach here have a draft cost."""
+         if self._step is not None:
+             self._step.drafter_end.record()
++            if os.environ.get("VLLM_STEP_TIMING") == "1":
++                _capturing = False
++                try:
++                    _capturing = bool(torch.npu.is_current_stream_capturing())
++                except Exception:
++                    pass
++                if _capturing:
++                    self._step = None
++                    return
++                self._step.drafter_end.synchronize()
++                forward_ms = self._step.forward_start.elapsed_time(
++                    self._step.forward_end
++                )
++                drafter_ms = self._step.drafter_start.elapsed_time(
++                    self._step.drafter_end
++                )
++                step_ms = (time.perf_counter() - self._step_t0) * 1e3
++                stats = _STEP_TIMING_STATS
++                stats["n"] += 1
++                stats["forward"] += forward_ms
++                stats["drafter"] += drafter_ms
++                stats["step"] += step_ms
++                n = stats["n"]
++                if n % 20 == 0:
++                    logger.warning(
++                        "STEP_TIMING n=%d forward_ms=%.3f drafter_ms=%.3f "
++                        "step_ms=%.3f overhead_ms=%.3f full_cudagraph=%s "
++                        "num_tokens=%d num_reqs=%d",
++                        n,
++                        stats["forward"] / n,
++                        stats["drafter"] / n,
++                        stats["step"] / n,
++                        (stats["step"] - stats["forward"] - stats["drafter"]) / n,
++                        self._batch[0],
++                        self._batch[1],
++                        self._batch[2],
++                    )
++                    for key in stats:
++                        stats[key] = 0
++                self._step = None
++                return
+             self._timed.append((self._step, self._batch))
+             self._step = None
+ 
+diff --git a/vllm/v1/worker/gpu/model_runner.py b/vllm/v1/worker/gpu/model_runner.py
+index df254fe314..413bc083ad 100644
+--- a/vllm/v1/worker/gpu/model_runner.py
++++ b/vllm/v1/worker/gpu/model_runner.py
+@@ -2164,6 +2164,7 @@ class GPUModelRunner(LoRAModelRunnerMixin):
+         cudagraph_stats = self.execute_model_state.cudagraph_stats
+         num_spec_tokens = self.execute_model_state.num_spec_tokens_to_schedule
+         self.execute_model_state = None
++        self.step_timing.forward_end()
+ 
+         if not self.is_last_pp_rank:
+             # Non-last PP rank: hidden_states is None because this rank produced
+@@ -2304,6 +2305,7 @@ class GPUModelRunner(LoRAModelRunnerMixin):
+                 self.speculator.prepare_watermarking(
+                     self.sampler, input_batch.idx_mapping
+                 )
++            self.step_timing.drafter_start()
+             with use_workspace_lane(self._draft_workspace_lane):
+                 draft_tokens = self.speculator.propose(
+                     input_batch,
+@@ -2321,6 +2323,7 @@ class GPUModelRunner(LoRAModelRunnerMixin):
+                     dp_sync_state=dp_sync_state,
+                     mm_inputs=mm_inputs,
+                 )
++            self.step_timing.drafter_end()
+             if num_spec_tokens < self.num_speculative_steps:
+                 draft_tokens[:, num_spec_tokens:] = -1
+             self.req_states.draft_tokens[input_batch.idx_mapping] = draft_tokens

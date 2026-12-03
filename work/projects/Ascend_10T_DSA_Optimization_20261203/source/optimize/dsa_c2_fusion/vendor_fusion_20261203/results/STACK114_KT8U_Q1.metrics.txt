@@ -1,0 +1,4 @@
+arm=STACK114_KT8U_Q1
+acceptance n=63 median=5.060 max=7.150 p90=5.670
+floor n=106 min=39.53 p10=39.63
+tpot=34.4 tok/s=461.9369

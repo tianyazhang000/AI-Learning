@@ -1,0 +1,134 @@
+{
+ "probe": "C1 indexer prologue: upstream indexer_prologue_qw (GLM geometry 6144/2048/32/128, Dr=64 identity RoPE) vs native qproj+head+quant",
+ "measured": "2026-12-01 22:29-22:35 on A5-124 device 4 (ASCEND_RT_VISIBLE_DEVICES=4)",
+ "timing_method": "torch_npu.profiler Level1 kernel Duration(us), median of 5 calls; torch.npu.Event.elapsed_time is broken on this build (returns 2**64)",
+ "kernels": {
+  "fused_op_kernel": {
+   "T8": 9.52,
+   "T16": 9.35,
+   "T32": 10.55,
+   "T64": 12.38
+  },
+  "native_quant_matmul_qproj": {
+   "T8": 6.76,
+   "T16": 6.97,
+   "T32": 7.28,
+   "T64": 8.54
+  },
+  "native_matmul_v3_head": {
+   "T8": 7.29,
+   "T16": 7.3,
+   "T32": 7.88,
+   "T64": 8.71
+  },
+  "native_dynamic_quant": {
+   "T8": 4.4,
+   "T16": 4.63,
+   "T32": 4.7,
+   "T64": 4.73
+  },
+  "native_three_op_sum": {
+   "T8": 18.45,
+   "T16": 18.9,
+   "T32": 19.86,
+   "T64": 21.98
+  },
+  "saving_per_layer": {
+   "T8": 8.93,
+   "T16": 9.55,
+   "T32": 9.31,
+   "T64": 9.6
+  }
+ },
+ "host_wrapper_overhead_us_per_call": 753.6,
+ "host_note": "public entry re-plans and allocates every call; only acceptable inside the captured decode graph (capture-time cost), must be gated decode-only / T<=64",
+ "accuracy": {
+  "w_vs_bf16_weight_ref_max_absdiff": 1.19e-06,
+  "w_vs_fp32_weight_ref_max_absdiff": 0.00919,
+  "w_absmax": 5.3,
+  "checkpoint_head_weight_dtype": "FLOAT (quant_model_description.json weights_proj.weight = FLOAT)",
+  "qproj_dequant_vs_native": {
+   "max_rel": 0.153,
+   "cosine": 0.992981,
+   "note": "MXFP4 4-bit quant noise; CubeQ tiling correct at GLM geometry"
+  }
+ },
+ "plan_bucket_fix": "plan_buckets limited to GLM_T_MAX=64 (base_m 16/32/48/64, L1 <= 479232 B); q_lora=2048 resident qr+wqb exceeds 512KB L1 at base_m>=96",
+ "expected_e2e": {
+  "per_layer_us": "9.3 (kernel-only, sample MXFP4 variant); GLM E4M3/NoPE variant expected similar",
+  "dsa_layers": 19,
+  "per_step_ms": 0.177,
+  "relative_on_forward_36.5ms": "0.49%",
+  "note": "native in-model path also runs Cast/Mul/MaskedFill/Equal (~7us) that the fused op replaces; full saving may reach ~15us/layer (~0.8%) if the E4M3 variant also does the quant"
+ },
+ "caveats": [
+  "sample kernel outputs MXFP4 + E8M0 group scales; GLM needs E4M3 + fp32 per-(token,head) scale",
+  "sample applies RoPE (Dr=64); GLM indexer is NoPE (qk_rope_head_dim=0)",
+  "fp32 head weights vs bf16 kernel: 0.17% max relative w error; needs topk parity check",
+  "kernel measured with wavefront of 32 cores; in-model capture same kernel"
+ ],
+ "integration_attempts_20261201": {
+  "arm_env": "arm_env_a5/C1_idxpro.env (DSA_IDXPRO_FUSED=1, QMLAP decode-only, ref vendor)",
+  "attempt1_2240": "8 workers crashed in _init_idxpro_fused: NameError logger not defined in indexer_kpool.py; fixed by init_logger(__name__).",
+  "attempt2_2247": "prewarm OK (152 lines 'DSA_IDXPRO_FUSED prepared'), capture failed at 75%: Triton prepare_nonempty_keypool_inputs cannot lower tl.load(other=0) on an fp8 query (native path passes bf16 there; the partial quantizes inside). Fixed by copying through a uint8 view in the adapter (host side).",
+  "attempt3_2259": "prewarm OK, capture failed at 75%: CANN PoolKeyIndexer tiling 'q_descale T1(64) must match query T1(65)'. The nonempty adapter appends one sentinel query row; the fused path supplies its own descale and it has only T rows. Fix: pad q_descale with one unit row (matching the native masked zero-row descale) before calling the op. Not yet tested.",
+  "e2e_result": "NOT MEASURED; reservation ended 2026-12-01 23:16:43."
+ },
+ "e2e_20261202": {
+  "note": "same-session A5-124, 1 req/DP, 8 tokens; forward min/p10/tail in ms",
+  "R1_baseline": {
+   "tpot": 35.6,
+   "out": 448.4,
+   "fmin": 36.99,
+   "p10": 37.23,
+   "tail": 37.65
+  },
+  "QA_qmlap_only": {
+   "tpot": 32.2,
+   "out": 487.0,
+   "fmin": 36.36,
+   "p10": 36.49,
+   "tail": 36.75
+  },
+  "R2_baseline": {
+   "tpot": 33.1,
+   "out": 481.0,
+   "fmin": 36.72,
+   "p10": 36.96,
+   "tail": 37.17
+  },
+  "QB_c1": {
+   "tpot": 76.7,
+   "out": 305.3,
+   "fmin": 39.21,
+   "p10": 39.41,
+   "tail": 43.25
+  },
+  "QC_c1_tokenkv": {
+   "tpot": 77.0,
+   "out": 304.5,
+   "fmin": 39.13,
+   "p10": 39.33,
+   "tail": 43.61
+  },
+  "DQB_c1_repeat": {
+   "tpot": 69.5,
+   "out": 327.3,
+   "fmin": 39.03,
+   "p10": 39.41
+  },
+  "FQ_c1_gatefix": {
+   "tpot": 59.2,
+   "out": 354.8,
+   "fmin": 39.07,
+   "p10": 39.38
+  },
+  "C1OP_c1_customop": {
+   "tpot": 72.3,
+   "out": 323.8,
+   "fmin": 39.48,
+   "p10": 39.73
+  },
+  "conclusion": "C1 in-model +2.7-3.1 ms/step (negative) across 4 variants; QMLAP-only -0.4..-0.6 ms/step (positive). Next: in-model profiler via /start_profile."
+ }
+}

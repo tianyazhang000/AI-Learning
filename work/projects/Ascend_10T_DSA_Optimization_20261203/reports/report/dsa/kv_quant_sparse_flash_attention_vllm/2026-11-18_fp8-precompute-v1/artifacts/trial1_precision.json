@@ -1,0 +1,53 @@
+{
+  "candidate": {
+    "dtype": "torch.bfloat16",
+    "sha256_file": "results/fp8_precompute_v1_precision/profile_candidate.pt",
+    "shape": [
+      32,
+      64,
+      512
+    ]
+  },
+  "case": "profile_shape_v1",
+  "device_name": "Ascend950DT_9582",
+  "env": {
+    "ASCEND_HOME_PATH": "/usr/local/Ascend/cann-9.2.1",
+    "ASCEND_RT_VISIBLE_DEVICES": "6"
+  },
+  "errors": {
+    "max_abs": 2.3000407963991165e-05,
+    "max_rel_on_50pct_peak": 0.006146633066236973,
+    "max_sig_rel": 0.004665076097324256,
+    "mean_abs": 2.434029966025264e-06,
+    "mean_ref_abs": 0.0009168209508061409,
+    "mean_sig_rel": 0.002654858578313545,
+    "peak": 0.00493033928796649
+  },
+  "kv_dtype": "fp8",
+  "kv_len": 262144,
+  "primary_criterion": {
+    "atol": 0.001,
+    "rtol": 0.01
+  },
+  "primary_message": "PASS",
+  "primary_pass": true,
+  "reference": {
+    "dtype": "torch.float32",
+    "sha256_file": "results/fp8_precompute_v1_precision/profile_reference.pt",
+    "shape": [
+      32,
+      64,
+      512
+    ]
+  },
+  "secondary_bf16_random_criterion": {
+    "atol": 0.06,
+    "pass": true,
+    "rtol": 0.0078125
+  },
+  "seed": 20261118,
+  "status": "PASS",
+  "topk": 2051,
+  "torch_npu_version": "2.10.0.post7",
+  "torch_version": "2.10.0+cpu"
+}

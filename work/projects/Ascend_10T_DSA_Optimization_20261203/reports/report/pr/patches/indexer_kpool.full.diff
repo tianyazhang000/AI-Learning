@@ -1,0 +1,540 @@
+diff --git a/vllm_ascend/attention/indexer_kpool.py b/vllm_ascend/attention/indexer_kpool.py
+index 325252229..2f07d4b49 100644
+--- a/vllm_ascend/attention/indexer_kpool.py
++++ b/vllm_ascend/attention/indexer_kpool.py
+@@ -6,6 +6,11 @@ from dataclasses import dataclass
+ from functools import partial
+ from importlib import import_module
+ from typing import Any
++import os
++import time as _time
++
++_INDEXER_TRACE_PATH = os.environ.get("DSA_QMLAP_TRACE_DIR")
++_INDEXER_TRACE_SEEN = set()
+ 
+ import torch
+ import torch.nn.functional as F
+@@ -20,6 +25,7 @@ from vllm.distributed import (
+     get_tp_group,
+ )
+ from vllm.forward_context import get_forward_context
++from vllm.logger import init_logger
+ from vllm.v1.attention.backend import (
+     AttentionBackend,
+     AttentionCGSupport,
+@@ -37,6 +43,46 @@ from vllm_ascend.core.kv_cache_interface import (
+     get_storage_block_size,
+ )
+ from vllm_ascend.device.hardware_profile import AttentionBackendFamily, HardwareCapability, get_current_hardware_profile
++from vllm_ascend.ops.case_dump import CASE_DUMP_ENABLED, maybe_dump_case
++
++logger = init_logger(__name__)
++
++# The fused indexer prologue is a Python launcher around an AOT DSL kernel.
++# Left as plain Python it is a torch.compile graph break, and the decode graph
++# then runs it in an eager segment on every replay (+2.7 ms/step measured
++# 2026-12-02).  Registering it as one opaque custom op keeps it a single node
++# in the compiled/captured graph; its kernels are captured once and replay
++# with the rest of the step.
++_IDXPRO_MODULE = None
++
++
++@torch.library.custom_op("vllm_ascend::indexer_prologue_qw_e4", mutates_args=())
++def _idxpro_qw_op(
++    x: torch.Tensor,
++    qr: torch.Tensor,
++    wqb: torch.Tensor,
++    head: torch.Tensor,
++    dqr: torch.Tensor,
++    dwqb: torch.Tensor,
++    rsin: torch.Tensor,
++    rcos: torch.Tensor,
++    scale: float,
++) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
++    return _IDXPRO_MODULE.indexer_prologue_qw(
++        x, qr, wqb, head, dqr, dwqb, rsin, rcos, softmax_scale=scale
++    )
++
++
++@_idxpro_qw_op.register_fake
++def _idxpro_qw_fake(x, qr, wqb, head, dqr, dwqb, rsin, rcos, scale):
++    t = qr.shape[0]
++    n = head.shape[0]
++    d = wqb.shape[0] // n
++    return (
++        torch.empty((t, n, d), dtype=torch.uint8, device=x.device),
++        torch.empty((t, n), dtype=torch.float32, device=x.device),
++        torch.empty((t, n), dtype=torch.float32, device=x.device),
++    )
+ 
+ GLM5_NEXT_SFA_KERNEL_BLOCK_SIZE = 128
+ 
+@@ -852,12 +898,176 @@ class Glm5NextKPoolIndexerBackend(nn.Module):
+     def num_cache_tensors(self) -> int:
+         return 2 if self.enable_sparse_li_c8 else 1
+ 
++    def _qmlap_indexer_graph_log(self, text: str) -> None:
++        if not _INDEXER_TRACE_PATH:
++            return
++        try:
++            with open(
++                os.path.join(_INDEXER_TRACE_PATH, f"indexer_graph_{os.getpid()}.log"),
++                "a",
++            ) as f:
++                f.write(f"{_time.time():.6f} {text}\n")
++        except Exception:
++            pass
++
++    def _qmlap_indexer_capture(self, q_ml, s_ml, hidden_slice, T: int):
++        """Capture QMLAP indexer q-projection + head into one ACLGraph.
++
++        QMLAP removes the prolog host launch; this removes the remaining
++        indexer qproj/head host calls (two ops per DSA layer) at decode T.
++        Device kernels are unchanged; inputs are copied into static buffers.
++        """
++        try:
++            static_q = torch.empty_like(q_ml)
++            static_s = torch.empty_like(s_ml)
++            static_h = torch.empty_like(hidden_slice)
++            static_q.copy_(q_ml)
++            static_s.copy_(s_ml)
++            static_h.copy_(hidden_slice)
++            w_fp8 = self._qmlap_wq_b_fp8
++            w_scale = self._qmlap_wq_b_scale
++            group = getattr(self, "_qmlap_wq_b_group_size", 32)
++            torch.npu.synchronize()
++            graph = torch.npu.NPUGraph()
++            t0 = _time.perf_counter()
++            with torch.npu.graph(graph):
++                q_li = torch_npu.npu_quant_matmul(
++                    static_q,
++                    w_fp8,
++                    w_scale,
++                    scale_dtype=torch_npu.float8_e8m0fnu,
++                    pertoken_scale=static_s,
++                    pertoken_scale_dtype=torch_npu.float8_e8m0fnu,
++                    group_sizes=[1, 1, group],
++                    output_dtype=torch.bfloat16,
++                )
++                q_values = q_li.view(T, self.n_head, self.head_dim)
++                weights = F.linear(static_h.float(), self._head_weight_f32).to(
++                    q_values.dtype
++                )
++                weights = weights * (self.softmax_scale * self.n_head**-0.5)
++            torch.npu.synchronize()
++            rec = {
++                "graph": graph,
++                "q": static_q,
++                "s": static_s,
++                "h": static_h,
++                "outputs": (q_values, weights),
++                "T": T,
++            }
++            self._qmlap_indexer_graph_rec = rec
++            graph.replay()
++            self._qmlap_indexer_graph_log(
++                f"capture T={T} dt={_time.perf_counter() - t0:.4f}"
++            )
++            return rec
++        except Exception as exc:  # pragma: no cover - device guard
++            self._qmlap_indexer_graph_disabled = True
++            self._qmlap_indexer_graph_rec = None
++            logger.warning(
++                "QMLAP indexer ACLGraph capture failed; falling back to eager: %r",
++                exc,
++            )
++            self._qmlap_indexer_graph_log(f"capture_failed {exc!r}")
++            return None
++
++    def _qmlap_indexer_graph_call(self, q_ml, s_ml, hidden_slice):
++        """Return (q_values, weights) or None when the graph path is unavailable."""
++        if os.environ.get("DSA_QMLAP_GRAPH_INDEXER") != "1":
++            return None
++        if getattr(self, "_qmlap_indexer_graph_disabled", False):
++            return None
++        if torch.npu.is_current_stream_capturing():
++            return None
++        try:
++            target_T = int(os.environ.get("DSA_QMLAP_GRAPH_INDEXER_T", "32") or 32)
++        except ValueError:
++            target_T = 32
++        T = int(q_ml.shape[0])
++        if T != target_T:
++            return None
++        rec = getattr(self, "_qmlap_indexer_graph_rec", None)
++        if rec is None:
++            rec = self._qmlap_indexer_capture(q_ml, s_ml, hidden_slice, T)
++            if rec is not None:
++                return rec["outputs"]
++            return None
++        rec["q"].copy_(q_ml)
++        rec["s"].copy_(s_ml)
++        rec["h"].copy_(hidden_slice)
++        rec["graph"].replay()
++        return rec["outputs"]
++
+     def process_weights_after_loading(self) -> None:
+         self._key_weight = self.wk_weights_proj.weight[: self.head_dim].detach().contiguous()
+         self._gate_weight = self.index_kpool_compress_gate.detach().to(self._key_weight.dtype).contiguous()
+         self._head_weight_f32 = self.wk_weights_proj.weight[self.head_dim :].detach().float().contiguous()
+         self._norm_weight_f32 = self.k_norm.weight.detach().float() if self.k_norm.weight is not None else None
+         self._norm_bias_f32 = self.k_norm.bias.detach().float() if self.k_norm.bias is not None else None
++        self._init_idxpro_fused()
++
++    def _init_idxpro_fused(self) -> None:
++        """Prepare the C1 fused indexer-query prologue (decode graph only)."""
++        self._idxpro = None
++        if os.environ.get("DSA_IDXPRO_FUSED") != "1":
++            return
++        try:
++            import indexer_prologue_qw_e4 as idxpro
++
++            if os.environ.get("DSA_IDXPRO_PREP") == "0":
++                # A/B probe: import the DSL module only (no weight prep, no
++                # prewarm, fused branch disabled).
++                self._idxpro = None
++                logger.info("DSA_IDXPRO_PREP=0: module imported, no weight prep")
++                return
++
++            dev = self._head_weight_f32.device
++            w = self.wq_b.weight.detach().contiguous()
++            w_fp8, w_scale = torch_npu.npu_dynamic_mx_quant(w, dst_type=torch.float8_e4m3fn)
++            ws = w_scale.reshape(w.shape[0], -1)
++            if ws.shape[1] % 2:
++                ws = torch.nn.functional.pad(ws, (0, 1), value=0)
++            self._idxpro_wqb_nz = torch_npu.npu_format_cast(w_fp8, 29)
++            self._idxpro_wqb_dsc = ws.reshape(w.shape[0], -1, 2).contiguous()
++            head_bf16 = self._head_weight_f32.to(torch.bfloat16).contiguous()
++            self._idxpro_head_nz = torch_npu.npu_format_cast(head_bf16, 29)
++            self._idxpro_sin = torch.zeros(64, 64, dtype=torch.float32, device=dev)
++            self._idxpro_cos = torch.ones(64, 64, dtype=torch.float32, device=dev)
++            q_lora = w.shape[1]
++            hidden = self._head_weight_f32.shape[1]
++            for t in ((16, 32, 48, 64) if os.environ.get("DSA_IDXPRO_PREWARM", "1") != "0" else ()):
++                qr0 = torch.zeros(t, q_lora, dtype=torch.uint8, device=dev).view(torch.float8_e4m3fn)
++                s0 = torch.full((t, q_lora // 64, 2), 127, dtype=torch.uint8, device=dev)
++                x0 = torch.zeros(t, hidden, dtype=torch.bfloat16, device=dev)
++                idxpro.indexer_prologue_qw(
++                    x0,
++                    qr0,
++                    self._idxpro_wqb_nz,
++                    self._idxpro_head_nz,
++                    s0,
++                    self._idxpro_wqb_dsc,
++                    self._idxpro_sin[:t],
++                    self._idxpro_cos[:t],
++                    softmax_scale=1.0,
++                )
++            torch.npu.synchronize()
++            global _IDXPRO_MODULE
++            _IDXPRO_MODULE = idxpro
++            if os.environ.get("DSA_IDXPRO_NOOP") == "1":
++                # A/B probe: weights are prepared exactly as in the fused arm,
++                # but the fused branch is never taken (native path runs).
++                self._idxpro = None
++                logger.info("DSA_IDXPRO_NOOP: weights prepared, fused path disabled")
++                return
++            self._idxpro = idxpro
++            logger.info(
++                "DSA_IDXPRO_FUSED prepared: wq_b=%s head=%s",
++                tuple(w.shape),
++                tuple(self._idxpro_head_nz.shape),
++            )
++        except Exception as exc:  # pragma: no cover - device guard
++            self._idxpro = None
++            logger.warning("DSA_IDXPRO_FUSED init failed; native path stays: %r", exc)
+ 
+     @staticmethod
+     def _bound_caches(layer: Any) -> tuple[torch.Tensor, ...]:
+@@ -902,9 +1112,8 @@ class Glm5NextKPoolIndexerBackend(nn.Module):
+         assert self._key_weight is not None
+         q_values = None
+         weights = None
++        q_descale = None
+         if compute_topk:
+-            if isinstance(q_c, tuple):
+-                raise TypeError("GLM KPool backend requires an unquantized q_c tensor.")
+             # Under TP row sharding only the rank's slice of the query
+             # projections is scored; the cache writes below still consume the
+             # full batch hidden states.
+@@ -912,9 +1121,92 @@ class Glm5NextKPoolIndexerBackend(nn.Module):
+             row_start, row_stop = 0, num_tokens
+             if row_shard is not None:
+                 row_start, row_stop = row_shard.start, row_shard.stop
+-            q_values = self.wq_b(q_c[row_start:row_stop])[0].view(row_stop - row_start, self.n_head, self.head_dim)
+-            weights = F.linear(hidden[row_start:row_stop].float(), self._head_weight_f32).to(q_values.dtype)
+-            weights = weights * (self.softmax_scale * self.n_head**-0.5)
++            graph_done = False
++            if isinstance(q_c, tuple):
++                # QMLAP returns (fp8 qr, E8M0 per-32 scales).  Consume the pair
++                # with the MXFP8 copy of wq_b prepared at QMLAP init instead of
++                # dequantizing the QR output with elementwise glue.
++                q_t, q_scale = q_c
++                w_fp8 = getattr(self, "_qmlap_wq_b_fp8", None)
++                w_scale = getattr(self, "_qmlap_wq_b_scale", None)
++                if w_fp8 is None or w_scale is None:
++                    raise TypeError("QMLAP tuple q_c requires the MXFP8 wq_b.")
++                q_ml = q_t[row_start:row_stop]
++                s_ml = q_scale.reshape(q_t.shape[0], -1, 2)[row_start:row_stop]
++                if row_start == 0 and row_stop == num_tokens:
++                    _graph_out = self._qmlap_indexer_graph_call(
++                        q_ml, s_ml, hidden[:num_tokens]
++                    )
++                    if _graph_out is not None:
++                        q_values, weights = _graph_out
++                        graph_done = True
++                # A tuple q_c only exists on QMLAP decode batches, so the
++                # fused path is decode-only without calling
++                # torch.npu.is_current_stream_capturing() here: that Python
++                # call broke the torch.compile graph and made the op run in an
++                # eager segment on every replay (+2.7 ms/step measured on
++                # 2026-12-02).
++                if not graph_done and self._idxpro is not None and (
++                    row_start == 0
++                    and row_stop == num_tokens
++                    and 1 <= num_tokens <= 64
++                ):
++                    q_fused, q_descale, weights = torch.ops.vllm_ascend.indexer_prologue_qw_e4(
++                        hidden,
++                        q_t[:num_tokens],
++                        self._idxpro_wqb_nz,
++                        self._idxpro_head_nz,
++                        q_scale.reshape(q_t.shape[0], -1, 2)[:num_tokens],
++                        self._idxpro_wqb_dsc,
++                        self._idxpro_sin[:num_tokens],
++                        self._idxpro_cos[:num_tokens],
++                        float(self.softmax_scale * self.n_head**-0.5),
++                    )
++                    q_values = q_fused.view(torch.float8_e4m3fn)
++                    graph_done = True
++                if not graph_done:
++                    _qp_t0 = _time.perf_counter()
++                    q_li = torch_npu.npu_quant_matmul(
++                        q_ml,
++                        w_fp8,
++                        w_scale,
++                        scale_dtype=torch_npu.float8_e8m0fnu,
++                        pertoken_scale=s_ml,
++                        pertoken_scale_dtype=torch_npu.float8_e8m0fnu,
++                        group_sizes=[1, 1, getattr(self, "_qmlap_wq_b_group_size", 32)],
++                        output_dtype=torch.bfloat16,
++                    )
++                    _qp_dt = _time.perf_counter() - _qp_t0
++                    if _INDEXER_TRACE_PATH:
++                        _qp_m = int(q_ml.shape[0])
++                        _qp_key = (os.getpid(), _qp_m)
++                        if _qp_key not in _INDEXER_TRACE_SEEN or _qp_dt > 0.2:
++                            _INDEXER_TRACE_SEEN.add(_qp_key)
++                            try:
++                                with open(os.path.join(_INDEXER_TRACE_PATH, f"indexer_trace_{os.getpid()}.log"), "a") as _f:
++                                    _f.write(f"{_time.time():.6f} qproj M={_qp_m} dt={_qp_dt:.4f} slow={int(_qp_dt > 0.2)}\n")
++                            except Exception:
++                                pass
++                    q_values = q_li.view(row_stop - row_start, self.n_head, self.head_dim)
++            else:
++                q_values = self.wq_b(q_c[row_start:row_stop])[0].view(
++                    row_stop - row_start, self.n_head, self.head_dim
++                )
++            if not graph_done:
++                _hw_t0 = _time.perf_counter()
++                weights = F.linear(hidden[row_start:row_stop].float(), self._head_weight_f32).to(q_values.dtype)
++                _hw_dt = _time.perf_counter() - _hw_t0
++                if _INDEXER_TRACE_PATH:
++                    _hw_m = int(row_stop - row_start)
++                    _hw_key = (os.getpid(), "head", _hw_m)
++                    if _hw_key not in _INDEXER_TRACE_SEEN or _hw_dt > 0.2:
++                        _INDEXER_TRACE_SEEN.add(_hw_key)
++                        try:
++                            with open(os.path.join(_INDEXER_TRACE_PATH, f"indexer_trace_{os.getpid()}.log"), "a") as _f:
++                                _f.write(f"{_time.time():.6f} head M={_hw_m} dt={_hw_dt:.4f} slow={int(_hw_dt > 0.2)}\n")
++                        except Exception:
++                            pass
++                weights = weights * (self.softmax_scale * self.n_head**-0.5)
+ 
+         indexer_cache, *scale_caches = self._bound_caches(self.k_cache)
+         (tail_cache,) = self._bound_caches(self.tail_cache)
+@@ -937,6 +1229,7 @@ class Glm5NextKPoolIndexerBackend(nn.Module):
+             tail_metadata,
+             compute_topk=compute_topk,
+             indexer_scale_cache=scale_caches[0] if scale_caches else None,
++            query_descale=q_descale,
+         )
+ 
+     def _init_cann_ops(self) -> None:
+@@ -957,13 +1250,59 @@ class Glm5NextKPoolIndexerBackend(nn.Module):
+                 "the matching CANN ops-transformer operator package and Triton cache/index adapters."
+             ) from exc
+ 
+-    def _pool_key_indexer_fp8(self, query: torch.Tensor, *args, k_descale: torch.Tensor, **kwargs):
+-        query, q_descale = torch_npu.npu_dynamic_quant(query, dst_type=torch.float8_e4m3fn)
+-        # Zero rows, including the sentinel, use a unit descale.
+-        q_descale.masked_fill_(q_descale == 0, 1.0)
+-        return self._cann_pool_key_indexer(
++    def _pool_key_indexer_fp8(
++        self,
++        query: torch.Tensor,
++        *args,
++        k_descale: torch.Tensor,
++        q_descale: torch.Tensor | None = None,
++        **kwargs,
++    ):
++        if q_descale is None:
++            query, q_descale = torch_npu.npu_dynamic_quant(query, dst_type=torch.float8_e4m3fn)
++            # Zero rows, including the sentinel, use a unit descale.
++            q_descale.masked_fill_(q_descale == 0, 1.0)
++        elif q_descale.shape[0] < query.shape[0]:
++            # The fused prologue quantizes its own T rows; the nonempty adapter
++            # appended the sentinel row to the query only. CANN requires the
++            # descale to carry the same T1, and the zero sentinel row uses a
++            # unit scale, exactly like the masked zero rows above.
++            missing = query.shape[0] - q_descale.shape[0]
++            q_descale = torch.cat(
++                (
++                    q_descale,
++                    torch.ones(
++                        (missing,) + tuple(q_descale.shape[1:]),
++                        dtype=q_descale.dtype,
++                        device=q_descale.device,
++                    ),
++                ),
++                dim=0,
++            )
++        out = self._cann_pool_key_indexer(
+             query, *args, q_descale=q_descale, k_descale=k_descale, quant_mode=0, **kwargs
+         )
++        if CASE_DUMP_ENABLED and query.shape[0] <= 64:
++            maybe_dump_case(
++                "pool_key_indexer",
++                query=query,
++                q_descale=q_descale,
++                k_descale=k_descale,
++                key_cache=args[0] if len(args) > 0 else None,
++                weights=args[1] if len(args) > 1 else None,
++                pool_tail=args[2] if len(args) > 2 else None,
++                actual_seq_q=kwargs.get("actual_seq_q"),
++                actual_seq_k=kwargs.get("actual_seq_k"),
++                block_table=kwargs.get("block_table"),
++                layout_q=kwargs.get("layout_q"),
++                layout_k=kwargs.get("layout_k"),
++                topk=kwargs.get("topk"),
++                pool_size=kwargs.get("pool_size"),
++                mask_mode=kwargs.get("mask_mode"),
++                quant_mode=0,
++                output=out,
++            )
++        return out
+ 
+     def _forward_cann(
+         self,
+@@ -977,6 +1316,7 @@ class Glm5NextKPoolIndexerBackend(nn.Module):
+         *,
+         compute_topk: bool,
+         indexer_scale_cache: torch.Tensor | None = None,
++        query_descale: torch.Tensor | None = None,
+     ) -> torch.Tensor | None:
+         cache_metadata = indexer_metadata.write_metadata or indexer_metadata
+         num_tokens = q_values.shape[0] if q_values is not None else indexer_metadata.positions.shape[0]
+@@ -1035,7 +1375,7 @@ class Glm5NextKPoolIndexerBackend(nn.Module):
+         # finish reading history. Whole-pool shifts preserve the pooling result.
+         norm_eps = getattr(self.k_norm, "eps", getattr(self.k_norm, "variance_epsilon", 1e-6))
+         state = self._prepare_keypool_state(tail_cache, cache_metadata.start_pos, tail_metadata, self.index_kpool)
+-        pooled_key = self._key_pool(
++        key_pool_out = self._key_pool(
+             hidden_states,
+             self._key_weight,
+             self._gate_weight,
+@@ -1049,16 +1389,49 @@ class Glm5NextKPoolIndexerBackend(nn.Module):
+             cmp_ratio=self.index_kpool,
+             norm_eps=norm_eps,
+         )
++        # The token_kv candidate returns (pooled_key, token_kv); the legacy op
++        # returns the pooled key only and falls back to the re-projection below.
++        if isinstance(key_pool_out, (tuple, list)):
++            pooled_key, token_kv = key_pool_out[0], key_pool_out[1]
++        else:
++            pooled_key, token_kv = key_pool_out, None
++        if CASE_DUMP_ENABLED and hidden_states.shape[0] <= 64:
++            maybe_dump_case(
++                "key_pool",
++                hidden_states=hidden_states,
++                key_weight=self._key_weight,
++                gate_weight=self._gate_weight,
++                compress_ape=self.index_kpool_compress_ape,
++                state=state,
++                state_table=cache_metadata.keypool_state_table,
++                start_offsets=cache_metadata.keypool_start_offsets,
++                norm_weight=self._norm_weight_f32,
++                norm_bias=self._norm_bias_f32,
++                cu_seqlens=cache_metadata.query_start_loc,
++                cmp_ratio=self.index_kpool,
++                norm_eps=norm_eps,
++                output=pooled_key,
++                token_kv=token_kv,
++            )
+         tail_key = tail_gate = None
+         if tail_metadata.cann_inputs.retained_indices is not None:
+-            # Re-project the live MTP rollback window missing from CANN state.
+-            tail_hidden = self._gather_retained_hidden(hidden_states, tail_metadata.cann_inputs.retained_indices)
+-            tail_key = F.linear(tail_hidden, self._key_weight).float()
+-            if self._norm_weight_f32 is not None:
+-                tail_key = F.layer_norm(
+-                    tail_key, (self.head_dim,), self._norm_weight_f32, self._norm_bias_f32, norm_eps
+-                )
+-            tail_gate = F.linear(tail_hidden, self._gate_weight).float()
++            if token_kv is not None and token_kv.dim() == 2:
++                retained_kv = token_kv.index_select(0, tail_metadata.cann_inputs.retained_indices.flatten())
++                tail_key = retained_kv[:, : self.head_dim].float()
++                if self._norm_weight_f32 is not None:
++                    tail_key = F.layer_norm(
++                        tail_key, (self.head_dim,), self._norm_weight_f32, self._norm_bias_f32, norm_eps
++                    )
++                tail_gate = retained_kv[:, self.head_dim :].float()
++            else:
++                # Re-project the live MTP rollback window missing from CANN state.
++                tail_hidden = self._gather_retained_hidden(hidden_states, tail_metadata.cann_inputs.retained_indices)
++                tail_key = F.linear(tail_hidden, self._key_weight).float()
++                if self._norm_weight_f32 is not None:
++                    tail_key = F.layer_norm(
++                        tail_key, (self.head_dim,), self._norm_weight_f32, self._norm_bias_f32, norm_eps
++                    )
++                tail_gate = F.linear(tail_hidden, self._gate_weight).float()
+         self._write_keypool_caches(
+             tail_cache,
+             indexer_cache,
+@@ -1101,7 +1474,11 @@ class Glm5NextKPoolIndexerBackend(nn.Module):
+         if quantized:
+             assert indexer_scale_cache is not None
+             query = q_values
+-            indexer_op = partial(self._pool_key_indexer_fp8, k_descale=indexer_scale_cache[..., 0])
++            indexer_op = partial(
++                self._pool_key_indexer_fp8,
++                k_descale=indexer_scale_cache[..., 0],
++                q_descale=query_descale,
++            )
+         else:
+             query = q_values.to(indexer_cache.dtype)
+             indexer_op = self._cann_pool_key_indexer
+@@ -1120,6 +1497,23 @@ class Glm5NextKPoolIndexerBackend(nn.Module):
+             pool_size=self.index_kpool,
+             mask_mode=3,
+         )
++        if CASE_DUMP_ENABLED and not quantized and query.shape[0] <= 64:
++            maybe_dump_case(
++                "pool_key_indexer",
++                query=query,
++                key_cache=indexer_cache,
++                weights=weights.to(torch.bfloat16),
++                pool_tail=scoring.pool_tail,
++                actual_seq_q=scoring.cum_query_lens,
++                actual_seq_k=scoring.seq_lens,
++                block_table=row_shard.block_table if row_shard is not None else indexer_metadata.block_table,
++                layout_q="TND",
++                layout_k="PA_BBND",
++                topk=self.topk_tokens,
++                pool_size=self.index_kpool,
++                mask_mode=3,
++                output_indices=indices,
++            )
+         output = self._pack_keypool_indices(indices, scoring, self.topk_tokens, self.index_kpool, output_buffer)
+         if row_shard is not None and self.topk_indices_buffer is not None:
+             _exchange_row_shard_topk(self.topk_indices_buffer, row_shard, output_width)
